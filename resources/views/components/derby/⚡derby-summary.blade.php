@@ -40,7 +40,8 @@ new class extends Component
         $schedule,
         $maxEntries,
         $derbyTypeId,
-        $description;
+        $description,
+        $createdBy;
 
         // derby form modal
         public $derbyFormModal = false;
@@ -60,42 +61,17 @@ new class extends Component
 
     public function showDetails($eventId)
     {
-        $event = Derby::findOrFail($eventId);
-        if($event){
-            $this->viewSlide = true;
-            $this->eventName = $event->event_name;
-            $this->reference = $event->reference;
-            $this->customer = $event->customer->full_name;
-            $this->startDate = $event->start_date;
-            $this->endDate = $event->end_date;
-            $this->notes = $event->notes;
-            $this->reviewedBy = $event->reviewedBy->full_name;
-            $this->approvedBy = $event->approvedBy->full_name;
-            $this->status = $event->status;
-            $this->grand_total = number_format($event->total_amount,2);
-            $this->arrivalTime = date('g:i A', strtotime($event->arrival_time));
-            $this->departureTime = date('g:i A', strtotime($event->departure_time));;
-            $this->address = $event->event_address;
-            $this->guestCount = $event->guest_count;
-            $this->selectedEventId = $event->id;
-            $this->menuTotal =  number_format($event->menus->sum('total_amount'), 2);
-            $this->serviceTotal =  number_format($event->services->sum('total_amount'), 2);
-            $this->venueTotal =  number_format($event->venues->sum('total_amount'), 2);
-            $this->resetPage('foodPage');
-            $this->resetPage('servicePage');
-            $this->resetPage('venuePage');
-            if($event->budgetAllocation?->status == 'APPROVED'){
-                $this->step = 4;
-            }elseif($event->budgetAllocation?->status == 'PREPARING'){
-                $this->step = 3;
-            }else{
-                $this->step = match($this->status) {
-                'PENDING' => 1,
-                'CONFIRMED' => 2,
-                'CLOSED' => 5,
-                default => 1,
-            };
-            }
+        $derby = Derby::findOrFail($eventId);
+        if($derby){
+            $this->viewSlide    = true;
+            $this->reference    = $derby->reference;
+            $this->derbyTitle   = $derby->title;
+            $this->description  = $derby->description;
+            $this->schedule     = $derby->schedule;
+            $this->maxEntries   = $derby->max_entry;
+            $this->derbyTypeId  = $derby->type_id;
+            $this->derbyTypeId  = $derby->type_id;
+            $this->createdBy    = $derby->created_by;
             
         }
     }
@@ -144,11 +120,11 @@ new class extends Component
             'headers' => [
                 ['index' => 'status', 'label' => 'Status'],
                 ['index' => 'reference', 'label' => 'reference', 'sortable' => false],
-                ['index' => 'event_name', 'label' => 'Department', 'sortable' => false],
-                ['index' => 'total_amount', 'label' => 'Event Amount' , 'sortable' => false],
-                ['index' => 'start_date', 'label' => 'Start Date' , 'sortable' => false],
-                ['index' => 'end_date', 'label' => 'End Date' , 'sortable' => false],
-                ['index' => 'arrival_time', 'label' => 'Arrival' , 'sortable' => false],
+                ['index' => 'title', 'label' => 'title', 'sortable' => false],
+                ['index' => 'description', 'label' => 'description' , 'sortable' => false],
+                ['index' => 'schedule', 'label' => 'Start Date' , 'sortable' => false],
+                ['index' => 'type_id', 'label' => 'derby type' , 'sortable' => false],
+                ['index' => 'max_entry', 'label' => 'max entries' , 'sortable' => false],
                 ['index' => 'created_by', 'label' => 'Prepared By',  'sortable' => false],
                 ['index' => 'action', 'label' => 'action'],
 
@@ -191,10 +167,8 @@ new class extends Component
                             placeholder="All Statuses"
                             :options="[
                             ['name' => 'All', 'id' => null],
-                            ['name' => 'PENDING', 'id' => 'PENDING'],
-                            ['name' => 'CONFIRMED', 'id' => 'CONFIRMED'],
+                            ['name' => 'OPEN', 'id' => 'OPEN'],
                             ['name' => 'CLOSED', 'id' => 'CLOSED'],
-                            ['name' => 'UNATTENDED', 'id' => 'UNATTENDED'],
                             ['name' => 'CANCELLED', 'id' => 'CANCELLED'],
                     ]" select="label:name|value:id" />
                     <x-ts-date wire:model.live="dates" range placeholder="Date range" />
@@ -203,22 +177,33 @@ new class extends Component
                 <x-ts-table :$headers :$rows :$sort paginate persistent filter loading striped >
                     @interact('column_status', $row)
                         <div class="flex items-center gap-2">
-                            @if($row->status == 'PENDING')
-                                <x-ts-badge text="DRAFT" color="secondary" />
-                            @elseif($row->status == 'CONFIRMED')
-                                <x-ts-badge :text="$row->status" color="cyan" />
-                            @elseif($row->status == 'UNATTENDED')
-                                <x-ts-badge :text="$row->status" color="rose" />
-                            @elseif($row->status == 'CANCELLED')
-                                <x-ts-badge :text="$row->status" color="rose" />
+                            @if($row->status == 'OPEN')
+                                <x-ts-badge text="OPEN" color="cyan" />
                             @elseif($row->status == 'CLOSED')
                                 <x-ts-badge :text="$row->status" color="green" />
+                            @elseif($row->status == 'CANCELLED')
+                                <x-ts-badge :text="$row->status" color="rose" />
                             @endif
+                        </div>
+                    @endinteract
+                    @interact('column_schedule', $row)
+                        <div class="flex items-center gap-2">
+                            {{ \Carbon\Carbon::parse($row->schedule)->format('F j, Y') }}
+                        </div>
+                    @endinteract
+                    @interact('column_type_id', $row)
+                        <div class="flex items-center gap-2">
+                            {{ $row->type ? $row->type->value : 'N/A' }}
+                        </div>
+                    @endinteract
+                    @interact('column_created_by', $row)
+                        <div class="flex items-center gap-2">
+                            {{ $row->preparedBy ? $row->preparedBy->name : 'N/A' }}
                         </div>
                     @endinteract
                     @interact('column_action', $row)
                     <x-ts-dropdown icon="ellipsis-vertical" static lg>
-                        @if ($row->status == 'PENDING')
+                        @if ($row->status == 'OPEN')
                             {{-- <a href="{{ route('event-booking-edit', ['id' => $row->id]) }}">
                                 <x-ts-dropdown.items text="Edit" icon="pencil-square" />
                             </a>
@@ -228,6 +213,7 @@ new class extends Component
                             <x-ts-dropdown.items text="View" separator icon="eye" />
                         </a> --}}
                         <a>
+                            <x-ts-dropdown.items text="Close Derby" separator icon="check" />
                             <x-ts-dropdown.items text="Cancel" color="rose" separator icon="x-mark" />
                         </a>
                     </x-ts-dropdown>
@@ -245,7 +231,9 @@ new class extends Component
                         <x-slot:header>
                                 {{$derby->title}} <x-icon-calendar class="w-5 h-5" />
                         </x-slot:header>
-                        <p class="card-text flex">  <x-icon-map-pinned class="w-5 h-5" />{{ $derby->description }}</p>
+                        <p class="card-text flex">  <x-icon-flag class="w-5 h-5" />&nbsp;{{ $derby->description }}</p>
+                        <p class="card-text flex">  <x-icon-rooster class="w-5 h-5" />&nbsp;{{ $derby->max_entry }}</p>
+                        <p class="card-text flex">  <x-icon-calendar class="w-5 h-5" />&nbsp;{{ \Carbon\Carbon::parse($derby->schedule)->format('F j, Y') }}</p>
                         <div>
                             <br>
                             <div class="flex">
@@ -269,6 +257,7 @@ new class extends Component
                                 @else
                                  <x-ts-badge text="{{ $daysLeft }} Days left" light color="pink"/>
                                 @endif
+                                <x-ts-badge text="{{ $derby->type->value }}" color="amber" outline />
                             </div>
                         </div>
                         <x-slot:footer>

@@ -3,6 +3,8 @@
 namespace App\Models\Derby;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Settings\SystemParameter;
+use App\Models\User;
 
 class Derby extends Model
 {
@@ -20,4 +22,14 @@ class Derby extends Model
         'max_entry',
         'created_by',
     ];
+
+
+    public function type()
+    {
+        return $this->belongsTo(SystemParameter::class, 'type_id');
+    }
+    public function preparedBy()
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
 }

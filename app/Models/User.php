@@ -23,6 +23,7 @@ class User extends Authenticatable
     use HasApiTokens;
     use Notifiable;
 
+
     protected $fillable = [
         'name',
         'email',
