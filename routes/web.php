@@ -14,8 +14,13 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/users', Index::class)->name('users.index');
     Route::get('/user/profile', Profile::class)->name('user.profile');
 
+    // Derby Routes
     Volt::route('/derby/derby-summary', 'derby.derby-summary')->name('derby-summary');
     Volt::route('/derby/derby-create', 'derby.derby-create')->name('derby-create');
+
+
+    //Entries routes
+    Volt::route('/entries/entries-tab', 'entries.entries-tab')->name('entries-tab');
 });
 
 require __DIR__ . '/auth.php';

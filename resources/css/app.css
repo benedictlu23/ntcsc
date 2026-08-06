@@ -12,15 +12,27 @@
 @theme {
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
 
-    --color-primary-50: #fdf2f7;
-    --color-primary-100: #fce7f0;
-    --color-primary-200: #fbcfe3;
-    --color-primary-300: #f9a8cc;
-    --color-primary-400: #f472ac;
-    --color-primary-500: #ec4891;
-    --color-primary-600: #db2777;
-    --color-primary-700: #be1862;
-    --color-primary-800: #9d1753;
-    --color-primary-900: #831848;
-    --color-primary-950: #500727;
+    --color-primary-50: #eff6ff;
+    --color-primary-100: #dbeafe;
+    --color-primary-200: #bfdbfe;
+    --color-primary-300: #93c5fd;
+    --color-primary-400: #60a5fa;
+    --color-primary-500: #3b82f6;
+    --color-primary-600: #2563eb;
+    --color-primary-700: #1d4ed8;
+    --color-primary-800: #1e40af;
+    --color-primary-900: #1e3a8a;
+    --color-primary-950: #172554;
+}
+
+@layer base {
+  html {
+    /* Scale the root font size up (default is 16px / 100%) */
+    font-size: 112.5%; /* Changes base from 16px to 18px */
+  }
+
+  body {
+    /* Or set default Tailwind size explicitly */
+    @apply text-lg;
+  }
 }

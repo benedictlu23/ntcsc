@@ -61,7 +61,7 @@
                 </x-slot:brand-collapsed>
                 <x-ts-side-bar.item text="Dashboard" icon="home" :route="route('dashboard')" />
                 <x-ts-side-bar.item text="Derby" icon="trophy" :route="route('derby-summary')" />
-                <x-ts-side-bar.item text="Entries" icon="ticket" :route="route('users.index')" />
+                <x-ts-side-bar.item text="Entries" icon="ticket" :route="route('entries-tab')" />
                 <x-ts-side-bar.item text="Match-ups" icon="users" :route="route('users.index')" />
                 <x-ts-side-bar.item text="Users" icon="users" :route="route('users.index')" />
                 <x-ts-side-bar.item text="Welcome Page" icon="arrow-uturn-left" :route="route('welcome')" />

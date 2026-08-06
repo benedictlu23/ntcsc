@@ -1,3 +1,5 @@
+<x-ts-banner rotate text="New Tagum City Sports Center, Inc"  />
+
 <x-guest-layout>
     <div class="my-6 flex items-center justify-center">
         <img src="{{ asset('/assets/images/tsui.png') }}" />
@@ -7,7 +9,7 @@
         @csrf
 
         <div class="space-y-4">
-            <x-ts-input label="Email *" type="email" name="email" :value="old('email', 'test@example.com')" required autofocus autocomplete="username" />
+            <x-ts-input label="Email *" type="email" name="email"  required autofocus autocomplete="username" />
 
             <x-ts-password label="Password *" type="password" name="password" required autocomplete="current-password" />
         </div>

@@ -5,6 +5,7 @@ namespace App\Models\Derby;
 use Illuminate\Database\Eloquent\Model;
 use App\Models\Settings\SystemParameter;
 use App\Models\User;
+use App\Models\DerbyEntry\Entry;
 
 class Derby extends Model
 {
@@ -31,5 +32,9 @@ class Derby extends Model
     public function preparedBy()
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+    public function entries()
+    {
+        return $this->hasMany(Entry::class, 'derby_id');
     }
 }
