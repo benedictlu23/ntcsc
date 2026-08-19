@@ -3,6 +3,7 @@
 namespace App\Models\DerbyEntry;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Models\DerbyMatchUp\MatchDetail;
 
 class EntryDetail extends Model
 {
@@ -15,4 +16,13 @@ class EntryDetail extends Model
         'weight',
         'wing_band',
     ];
+
+    public function entry()
+    {
+        return $this->belongsTo(Entry::class, 'entry_id');
+    }
+    public function matchDetails()
+    {
+        return $this->hasMany(MatchDetail::class, 'entry_dtl_id');
+    }
 }

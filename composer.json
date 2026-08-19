@@ -11,8 +11,8 @@
     "license": "MIT",
     "authors": [
         {
-            "name": "AJ Meireles",
-            "email": "alvaro.meireles@live.com"
+            "name": "Benedict Lu",
+            "email": "benedictlu23@gmail.com"
         }
     ],
     "require": {
@@ -21,9 +21,9 @@
         "laravel/framework": "^13.0",
         "laravel/sanctum": "^4.3",
         "laravel/tinker": "^3.0",
-        "livewire/livewire": "^4.0.0",
+        "livewire/livewire": "^4.3.0",
         "livewire/volt": "*",
-        "tallstackui/tallstackui": "^3.0"
+        "tallstackui/tallstackui": "^4.0"
     },
     "require-dev": {
         "barryvdh/laravel-debugbar": "^4.0",

@@ -15,3 +15,6 @@ Route::get('/derby/active-derby-types', [SystemParameterApiController::class, 'g
 
 // ENTRIES API SCREEN
 Route::get('/derby/active-derby', [DerbyApiController::class, 'getActiveDerby'])->name('api.active.derby');
+
+// show derby entries
+Route::get('/derby/derby-entries', [DerbyApiController::class, 'getDerbyEntries'])->name('api.derby.entries');

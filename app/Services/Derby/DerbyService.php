@@ -44,4 +44,15 @@ class DerbyService
             return $derby;
         });
     }
+
+    public function closeDerby(int $derbyId): Derby
+    {
+        return DB::transaction(function () use ($derbyId) {
+            $derby = $this->derbyModel->findOrFail($derbyId);
+            $derby->update([
+                'status' => 'CLOSED',
+            ]);
+            return $derby;
+        });
+    }
 }

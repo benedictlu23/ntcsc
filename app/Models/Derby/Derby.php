@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 use App\Models\Settings\SystemParameter;
 use App\Models\User;
 use App\Models\DerbyEntry\Entry;
+use App\Models\DerbyMatchUp\MatchUp;
+
 
 class Derby extends Model
 {
@@ -36,5 +38,9 @@ class Derby extends Model
     public function entries()
     {
         return $this->hasMany(Entry::class, 'derby_id');
+    }
+    public function matches()
+    {
+        return $this->hasMany(MatchUp::class, 'derby_id');
     }
 }

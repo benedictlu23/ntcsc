@@ -2,7 +2,7 @@
 
 <x-guest-layout>
     <div class="my-6 flex items-center justify-center">
-        <img src="{{ asset('/assets/images/tsui.png') }}" />
+        <img src="{{ asset('/assets/images/logo.png') }}" width="250" height="250" />
     </div>
 
     <form method="POST" action="{{ route('login') }}">
@@ -19,11 +19,11 @@
         </div>
 
         <div class="flex items-center justify-end mt-4">
-            @if (Route::has('register'))
+            {{-- @if (Route::has('register'))
                 <a class="underline text-sm text-gray-600 hover:text-gray-900 rounded-md" href="{{ route('register') }}">
                     {{ __('Sign up') }}
                 </a>
-            @endif
+            @endif --}}
 
             <x-ts-button type="submit" class="ms-3">
                 {{ __('Log in') }}

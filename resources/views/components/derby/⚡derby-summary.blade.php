@@ -23,6 +23,7 @@ new class extends Component
     public ?string $status = null;
     public ?array $dates = null;
     public ?int $quantity = 10;
+    public $derbyId = null;
 
     //validation rules
     protected array $rules = [
@@ -55,7 +56,7 @@ new class extends Component
     public function mount(){
         $this->activeDerby = Derby::whereDate('schedule', '>=', now()->toDateString())
             ->orderBy('schedule', 'asc')
-            ->whereNotIn('status',['CANCELLED'])
+            ->whereNotIn('status',['CANCELLED','CLOSED'])
             ->get();
     }
 
@@ -106,9 +107,39 @@ new class extends Component
             $this->toast()
                 ->success('Derby Created', 'The derby ' . $derby->reference . ' has been created successfully.')
                 ->send();
+                $this->reset(['derbyTitle','description','schedule','derbyTypeId','maxEntries']);
+            $this->mount();
         } catch (\Exception $e) {
             $this->toast()
                 ->error('Error', 'An error occurred while creating the derby: ' . $e->getMessage())
+                ->send();
+        }
+    }
+
+    public function closeDerbyAction($derbyId)
+    {
+        $this->derbyId = $derbyId;
+        $this->dialog()
+        ->question('Close Derby?', 'Are you sure to close the selected derby?')
+        ->confirm(
+            'Confirm',
+            'closeDerby', //pass a function to call
+            )
+        ->cancel('Cancel')
+        ->send();
+    }
+
+    public function closeDerby(DerbyService $derbyService)
+    {
+        try {
+            $derby = $derbyService->closeDerby($this->derbyId);
+            $this->reset(['derbyId']);
+            $this->toast()
+                ->success('Derby Closed', 'The derby ' . $derby->reference . ' has been closed successfully.')
+                ->send();
+        } catch (\Exception $e) {
+            $this->toast()
+                ->error('Error', 'An error occurred while closing the derby: ' . $e->getMessage())
                 ->send();
         }
     }
@@ -150,13 +181,6 @@ new class extends Component
 ?>
 
 <div>
-    <div class="lg:flex lg:justify-between grid mb-4">
-        <x-ts-breadcrumbs separator="icon:chevron-right" :items="[
-            ['label' => 'Derbies','link' => route('derby-create'), 'icon' => 'trophy' ],
-            ['label' => 'Derby Summary', 'icon' => 'list-bullet'],
-            ]"/>      
-    </div>
-
     <x-ts-tab selected="Upcoming Derby">
         <x-ts-tab.items tab="All Derby">
             <x-slot:right>
@@ -213,7 +237,7 @@ new class extends Component
                             <x-ts-dropdown.items text="View" separator icon="eye" />
                         </a> --}}
                         <a>
-                            <x-ts-dropdown.items text="Close Derby" separator icon="check" />
+                            <x-ts-dropdown.items text="Close Derby" separator icon="check" wire:click="closeDerbyAction({{$row->id}})"/>
                             <x-ts-dropdown.items text="Cancel" color="rose" separator icon="x-mark" />
                         </a>
                     </x-ts-dropdown>
