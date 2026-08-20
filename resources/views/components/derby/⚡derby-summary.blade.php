@@ -8,7 +8,7 @@ use App\Models\Derby\Derby;
 use App\Services\Derby\DerbyService;
 
 use App\Models\Settings\SystemParameter;
-
+use Carbon\Carbon;
 
 
 
@@ -160,6 +160,17 @@ new class extends Component
                 ['index' => 'action', 'label' => 'action'],
 
             ],
+            'activeDerbyHeaders' => [
+                ['index' => 'reference', 'label' => 'reference', 'sortable' => false],
+                ['index' => 'title', 'label' => 'title', 'sortable' => false],
+                ['index' => 'description', 'label' => 'description' , 'sortable' => false],
+                ['index' => 'schedule', 'label' => 'Start Date' , 'sortable' => false],
+                ['index' => 'remaining', 'label' => 'remaining days' , 'sortable' => false],
+                ['index' => 'max_entry', 'label' => 'max entries' , 'sortable' => false],
+                ['index' => 'type', 'label' => 'type',  'sortable' => false],
+                ['index' => 'action', 'label' => 'action'],
+
+            ],
             'rows' => Derby::query()
                 ->when($this->search, function (Builder $query) {
                     return $query->where('reference', 'like', "%{$this->search}%");
@@ -177,11 +188,52 @@ new class extends Component
                 ->withQueryString()
         ];
     }
+
+      #[Computed]
+    public function activeDerby()
+    {
+      return Derby::whereDate('schedule', '>=', now()->toDateString())
+            ->orderBy('schedule', 'asc')
+            ->whereNotIn('status',['CANCELLED','CLOSED'])
+            ->get();
+    } 
+
 };
 ?>
 
 <div>
     <x-ts-tab selected="Upcoming Derby">
+        <x-ts-tab.items tab="Upcoming Derby">
+            <x-slot:right>
+                <x-icon-calendar-clock class="w-5 h-5" />
+            </x-slot:right>
+            <x-ts-table :headers="$activeDerbyHeaders" :rows="$this->activeDerby"  striped highlight loading>
+                @interact('column_schedule',$row)
+                    {{Carbon::parse($row->schedule)->format('M. d, Y');}}
+                @endinteract
+                @interact('column_remaining',$row)
+                    @php
+                        $startDate = Carbon::parse($row->schedule)->startOfDay();
+                        $now = Carbon::now()->startOfDay();
+                        $daysLeft = $now->diffInDays($startDate);
+                    @endphp
+                    <x-ts-badge text="{{$daysLeft}} Days left" outline />
+                @endinteract
+                @interact('column_type',$row)
+                    {{ $row->type->value }}
+                @endinteract
+                @interact('column_action',$row)
+                    <x-ts-dropdown icon="ellipsis-vertical" static lg>
+                        <a>
+                            <x-ts-dropdown.items text="View" separator icon="eye" />
+                            <x-ts-dropdown.items text="Close Derby" separator icon="check" wire:click="closeDerbyAction({{$row->id}})"/>
+                            <x-ts-dropdown.items text="Cancel" color="rose" separator icon="x-mark" />
+                        </a>
+                    </x-ts-dropdown>
+                @endinteract
+            </x-ts-table>
+
+        </x-ts-tab.items>
         <x-ts-tab.items tab="All Derby">
             <x-slot:right>
                 <x-icon-calendars class="w-5 h-5" />
@@ -226,73 +278,17 @@ new class extends Component
                         </div>
                     @endinteract
                     @interact('column_action', $row)
-                    <x-ts-dropdown icon="ellipsis-vertical" static lg>
-                        @if ($row->status == 'OPEN')
-                            {{-- <a href="{{ route('event-booking-edit', ['id' => $row->id]) }}">
-                                <x-ts-dropdown.items text="Edit" icon="pencil-square" />
+                        <x-ts-dropdown icon="ellipsis-vertical" static lg>
+                            <a>
+                                <x-ts-dropdown.items text="Close Derby" separator icon="check" wire:click="closeDerbyAction({{$row->id}})"/>
+                                <x-ts-dropdown.items text="Cancel" color="rose" separator icon="x-mark" />
                             </a>
-                            <x-ts-dropdown.items text="Confirm" icon="check-badge" wire:click="confirmEventAction({{ $row->id }}, '{{ $row->reference }}')" /> --}}
-                        @endif
-                        {{-- <a href="{{ route('event-booking-view', ['id' => $row->id]) }}">
-                            <x-ts-dropdown.items text="View" separator icon="eye" />
-                        </a> --}}
-                        <a>
-                            <x-ts-dropdown.items text="Close Derby" separator icon="check" wire:click="closeDerbyAction({{$row->id}})"/>
-                            <x-ts-dropdown.items text="Cancel" color="rose" separator icon="x-mark" />
-                        </a>
-                    </x-ts-dropdown>
-                @endinteract
+                        </x-ts-dropdown>
+                    @endinteract
                 </x-ts-table>
             </div>
         </x-ts-tab.items>
-        <x-ts-tab.items tab="Upcoming Derby">
-            <x-slot:right>
-                <x-icon-calendar-clock class="w-5 h-5" />
-            </x-slot:right>
-            <div class="grid grid-cols-4 gap-5">
-                @foreach ($activeDerby as $derby)
-                    <x-ts-card color="primary" light icon="calendar" round="2xl" loading="showDetails({{$derby->id}})">
-                        <x-slot:header>
-                                {{$derby->title}} <x-icon-calendar class="w-5 h-5" />
-                        </x-slot:header>
-                        <p class="card-text flex">  <x-icon-flag class="w-5 h-5" />&nbsp;{{ $derby->description }}</p>
-                        <p class="card-text flex">  <x-icon-rooster class="w-5 h-5" />&nbsp;{{ $derby->max_entry }}</p>
-                        <p class="card-text flex">  <x-icon-calendar class="w-5 h-5" />&nbsp;{{ \Carbon\Carbon::parse($derby->schedule)->format('F j, Y') }}</p>
-                        <div>
-                            <br>
-                            <div class="flex">
-                                <x-icon-customers class="w-5 h-5" />0 Entries
-                            </div><br>
-                            
-                            <div class="flex gap-2">
-                                @php
-                                    $startDate = \Carbon\Carbon::parse($derby->schedule)->startOfDay();
-                                    $now = \Carbon\Carbon::now()->startOfDay();
-                                    $daysLeft = $now->diffInDays($startDate);
-                                @endphp
-                                @if($startDate->isPast())
-                                 <x-ts-badge text="Current Date" light color="cyan"/>
-                                @elseif($daysLeft >= 8)
-                                 <x-ts-badge text="{{ $daysLeft }} Days left." light color="green"/>
-                                @elseif($daysLeft >= 5)
-                                 <x-ts-badge text="{{ $daysLeft }} Days left" light color="fuchsia"/>
-                                 @elseif($daysLeft == 1)
-                                 <x-ts-badge text="{{ $daysLeft }} Day left" light color="red"/>
-                                @else
-                                 <x-ts-badge text="{{ $daysLeft }} Days left" light color="pink"/>
-                                @endif
-                                <x-ts-badge text="{{ $derby->type->value }}" color="amber" outline />
-                            </div>
-                        </div>
-                        <x-slot:footer>
-                            <div class="flex justify-end">
-                                <x-ts-button flat sm wire:click="showDetails({{$derby->id}})" class="underline">MORE DETAILS</x-ts-button>
-                            </div>
-                        </x-slot:footer>
-                    </x-ts-card>
-                @endforeach
-            </div>
-        </x-ts-tab.items>
+        
         <x-ts-slide id="title-slide" wire="viewSlide" size="7xl">
             <x-slot:title>
                 <span class="text-4xl">{{ $eventName }}</span>

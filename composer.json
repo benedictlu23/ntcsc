@@ -23,6 +23,8 @@
         "laravel/tinker": "^3.0",
         "livewire/livewire": "^4.3.0",
         "livewire/volt": "*",
+        "spatie/browsershot": "*",
+        "spatie/laravel-pdf": "^2.13",
         "tallstackui/tallstackui": "^4.0"
     },
     "require-dev": {

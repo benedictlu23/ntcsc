@@ -7,10 +7,11 @@ use Livewire\Volt\Volt;
 
 
 
-Route::view('/', 'welcome')->name('welcome');
+Route::view('/', 'auth.login')->name('welcome');
+// Route::view('/', 'welcome')->name('welcome');
 
 // Route::get('/', function () {
-//     return view('derby.derby-summary');
+//     return view('login');
 // })->middleware(['auth', 'verified'])->name('derby');
 
 Route::middleware(['auth'])->group(function () {

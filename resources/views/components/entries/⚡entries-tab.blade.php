@@ -154,6 +154,7 @@ new class extends Component
 
     public function with(): array
     {
+        set_time_limit(300); 
 
         return [
             'headers' => [

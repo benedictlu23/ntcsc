@@ -21,7 +21,7 @@ class AuthenticatedSessionController
 
         $request->session()->regenerate();
 
-        return redirect()->intended(route('dashboard', absolute: false));
+        return redirect()->intended(route('derby-summary', absolute: false));
     }
 
     public function destroy(Request $request): RedirectResponse
@@ -32,6 +32,6 @@ class AuthenticatedSessionController
 
         $request->session()->regenerateToken();
 
-        return redirect('/');
+        return redirect('/derby/derby-summary');
     }
 }

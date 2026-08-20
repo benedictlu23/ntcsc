@@ -321,6 +321,33 @@ new class extends Component
         }
     }
 
+    public function swapPositonAction(int $id, int $matchNumber)
+    {
+        $this->selectedMatchId = $id;
+        $this->dialog()
+        ->question('Swap position?', 'Match number #'.$matchNumber.' swap position?')
+        ->confirm(
+            'Confirm',
+            'swapPosition', //pass a function to call
+            )
+        ->cancel('Cancel')
+        ->send();
+    }
+    public function swapPosition(MatchService $service)
+    {
+        try{
+            $swap = $service->swapPosition($this->selectedMatchId);
+            $this->toast()
+                    ->success('Matched swapped', 'Match was swapped successfully')
+                    ->send();
+            $this->refreshData();
+        }catch (\Exception $e) {
+            $this->toast()
+                ->error('Error', 'An error occurred while applying action : ' . $e->getMessage())
+                ->send();
+        }
+    }
+
     public function with(): array
     {
 
@@ -390,8 +417,9 @@ new class extends Component
                     <x-ts-table :headers="$matchedEntriesHeader" :rows="$matchedEntriesRow" highlight striped>
 
                         @interact('column_action', $row)
-                        <x-ts-dropdown icon="chevron-down">
-                            <x-ts-dropdown.items text="Back to line-up" wire:click="backToLineAction({{$row['match_id']}} , {{$row['match_no']}})"/>
+                        <x-ts-dropdown icon="ellipsis-vertical">
+                            <x-ts-dropdown.items icon="arrow-uturn-down" text="Back to line-up" wire:click="backToLineAction({{$row['match_id']}} , {{$row['match_no']}})"/>
+                            <x-ts-dropdown.items icon="arrows-right-left" text="Swap position" wire:click="swapPositonAction({{$row['match_id']}} , {{$row['match_no']}})"/>
                         </x-ts-dropdown>
                         @endinteract
                          {{-- Highlight the specific weight gap column --}}

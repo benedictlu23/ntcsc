@@ -124,4 +124,29 @@ class MatchService
             return $match;
         });
     }
+
+    public function swapPosition(int $match_id)
+    {
+        return DB::transaction(function () use ($match_id) {
+            // 1. Find the match and eager load the entries
+            $match = $this->match->with(['matchLeft', 'matchRight'])->findOrFail($match_id);
+
+            $leftEntry = $match->matchLeft;
+            $rightEntry = $match->matchRight;
+
+            // dd($leftEntry);
+
+            // Safety check: ensure both entries exist
+            if (!$leftEntry || !$rightEntry) {
+                throw new \Exception("Missing entries for match {$match_id}");
+            }
+
+            // 2. Perform the swap
+            // We must update them sequentially or use the original values carefully
+            $leftEntry->update(['position' => 'RIGHT']);
+            $rightEntry->update(['position' => 'LEFT']);
+
+            return $match;
+        });
+    }
 }

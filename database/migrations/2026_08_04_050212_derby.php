@@ -28,10 +28,7 @@ return new class extends Migration
                 ->nullable()
                 ->constrained('users')
                 ->nullOnDelete();
-            $table->timestamps()->defaults([
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+            $table->timestamps();
         });
     }
 
