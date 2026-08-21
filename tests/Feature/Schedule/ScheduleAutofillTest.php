@@ -38,6 +38,7 @@ function createHelperEntryWithDetail($derbyId, $name, $weight = 2000) {
         'derby_id'   => $derbyId,
         'entry_name' => $name,
         'owner'      => $name . ' Owner',
+        'created_by' => auth()->id() ?? 1,
     ]);
 
     $detail = EntryDetail::create([
@@ -72,29 +73,36 @@ function createHelperMatch($derbyId, $matchNo, $leftDetailId, $rightDetailId) {
 }
 
 it('autofills schedule respecting minimum interval with zero violations', function () {
-    // Create 4 distinct entries, each with 2 birds (total 4 matches)
-    // Entry A, B, C, D
+    // Create 6 distinct entries, each with 2 birds (total 6 matches)
     [$entryA, $dtlA1] = createHelperEntryWithDetail($this->derby->id, 'Entry A');
     [$entryB, $dtlB1] = createHelperEntryWithDetail($this->derby->id, 'Entry B');
     [$entryC, $dtlC1] = createHelperEntryWithDetail($this->derby->id, 'Entry C');
     [$entryD, $dtlD1] = createHelperEntryWithDetail($this->derby->id, 'Entry D');
+    [$entryE, $dtlE1] = createHelperEntryWithDetail($this->derby->id, 'Entry E');
+    [$entryF, $dtlF1] = createHelperEntryWithDetail($this->derby->id, 'Entry F');
 
     $dtlA2 = EntryDetail::create(['entry_id' => $entryA->id, 'weight' => 2000, 'wing_band' => 'A2']);
     $dtlB2 = EntryDetail::create(['entry_id' => $entryB->id, 'weight' => 2000, 'wing_band' => 'B2']);
     $dtlC2 = EntryDetail::create(['entry_id' => $entryC->id, 'weight' => 2000, 'wing_band' => 'C2']);
     $dtlD2 = EntryDetail::create(['entry_id' => $entryD->id, 'weight' => 2000, 'wing_band' => 'D2']);
+    $dtlE2 = EntryDetail::create(['entry_id' => $entryE->id, 'weight' => 2000, 'wing_band' => 'E2']);
+    $dtlF2 = EntryDetail::create(['entry_id' => $entryF->id, 'weight' => 2000, 'wing_band' => 'F2']);
 
     // Match 1: A vs B
     // Match 2: C vs D
-    // Match 3: A vs C
-    // Match 4: B vs D
+    // Match 3: E vs F
+    // Match 4: A vs C
+    // Match 5: B vs E
+    // Match 6: D vs F
     $m1 = createHelperMatch($this->derby->id, 1, $dtlA1->id, $dtlB1->id);
     $m2 = createHelperMatch($this->derby->id, 2, $dtlC1->id, $dtlD1->id);
-    $m3 = createHelperMatch($this->derby->id, 3, $dtlA2->id, $dtlC2->id);
-    $m4 = createHelperMatch($this->derby->id, 4, $dtlB2->id, $dtlD2->id);
+    $m3 = createHelperMatch($this->derby->id, 3, $dtlE1->id, $dtlF1->id);
+    $m4 = createHelperMatch($this->derby->id, 4, $dtlA2->id, $dtlC2->id);
+    $m5 = createHelperMatch($this->derby->id, 5, $dtlB2->id, $dtlE2->id);
+    $m6 = createHelperMatch($this->derby->id, 6, $dtlD2->id, $dtlF2->id);
 
     // Initial slots
-    for ($i = 1; $i <= 4; $i++) {
+    for ($i = 1; $i <= 6; $i++) {
         ScheduleDetail::create([
             'schedule_id'  => $this->schedule->id,
             'fight_number' => $i,
@@ -106,14 +114,14 @@ it('autofills schedule respecting minimum interval with zero violations', functi
     $service = app(ScheduleService::class);
     $result = $service->autofillSchedule($this->schedule->id);
 
-    expect($result['total_scheduled'])->toBe(4)
+    expect($result['total_scheduled'])->toBe(6)
         ->and($result['violations'])->toBe(0);
 
     $details = ScheduleDetail::where('schedule_id', $this->schedule->id)
         ->orderBy('fight_number', 'asc')
         ->get();
 
-    // Verify all 4 fights have a match assigned and no red highlight
+    // Verify all 6 fights have a match assigned and no red highlight
     foreach ($details as $detail) {
         expect($detail->match_id)->not->toBeNull()
             ->and($detail->highlight)->toBeNull();

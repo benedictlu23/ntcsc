@@ -20,6 +20,7 @@ new class extends Component
     public ?string $status = null;
     public ?array $dates = null;
     public ?int $quantity = 10;
+    public $schedule_id = null;
 
     public 
         $scheduleFormModal = false,
@@ -30,7 +31,7 @@ new class extends Component
 
     public array $sort = [
             'column' => 'schedule_date',
-            'direction' => 'desc',
+            'direction' => 'asc',
         ];
     public function createScheduleAction(ScheduleService $service)
     {
@@ -68,6 +69,33 @@ new class extends Component
             $this->derbyDescription = null;
         }
     }
+
+    public function cancelScheduleAction($schedule_id)
+    {
+        $this->schedule_id = $schedule_id;
+        $this->dialog()
+        ->question('Cancel Schedule?', 'Are you sure to cancel the selected schedule?')
+        ->confirm(
+            'Confirm',
+            'cancelSchedule', //pass a function to call
+            )
+        ->cancel('Cancel')
+        ->send();
+    }
+    public function cancelSchedule(ScheduleService $service)
+    {
+        try {
+            $sched = $service->cancelSchedule($this->schedule_id);
+            $this->reset(['schedule_id']);
+            $this->toast()
+                ->success('Schedule Cancelled', 'The schedule ' . $sched->reference . ' has been cancelled successfully.')
+                ->send();
+        } catch (\Exception $e) {
+            $this->toast()
+                ->error('Error', 'An error occurred while applying action: ' . $e->getMessage())
+                ->send();
+        }
+    }
     public function with(): array
     {
 
@@ -86,11 +114,6 @@ new class extends Component
             'rows' => Schedule::query()
                 ->when($this->derbyId, function (Builder $query) {
                     return $query->where('derby_id', 'like', "%{$this->derbyId}%");
-                })
-                ->when($this->dates, function (Builder $query) {
-                    if (is_array($this->dates) && count($this->dates) === 2 && !empty($this->dates[0]) && !empty($this->dates[1])) {
-                        return $query->whereBetween('schedule_date', $this->dates);
-                    }
                 })
                 ->orderBy(...array_values($this->sort))
                 ->paginate($this->quantity)
@@ -111,59 +134,54 @@ new class extends Component
                     'empty'   => 'No derby  found',
                 ]"  />
     </div>
-    <x-ts-table :$headers :$rows :$sort paginate loading striped >
-            @interact('column_status', $row)
-                <div class="flex items-center gap-2">
-                    @if($row->status == 'OPEN')
-                        <x-ts-badge text="OPEN" color="cyan" />
-                    @elseif($row->status == 'CLOSED')
-                        <x-ts-badge :text="$row->status" color="green" />
-                    @elseif($row->status == 'CANCELLED')
-                        <x-ts-badge :text="$row->status" color="rose" />
-                    @endif
-                </div>
+    <x-ts-card>
+        <x-ts-table :$headers :$rows :$sort paginate loading striped paginate compact :filter="['quantity' => 'quantity']">
+                @interact('column_status', $row)
+                    <div class="flex items-center gap-2">
+                        @if($row->status == 'OPEN')
+                            <x-ts-badge text="OPEN" color="cyan" />
+                        @elseif($row->status == 'CLOSED')
+                            <x-ts-badge :text="$row->status" color="green" />
+                        @elseif($row->status == 'CANCELLED')
+                            <x-ts-badge :text="$row->status" color="rose" />
+                        @endif
+                    </div>
+                @endinteract
+                @interact('column_derby_id', $row)
+                    {{$row->derby->title}}
+                @endinteract
+                @interact('column_schedule_date', $row)
+                    <div class="flex items-center gap-2">
+                        {{ \Carbon\Carbon::parse($row->schedule_date)->format('M. d, Y') }}
+                    </div>
+                @endinteract
+                @interact('column_schedule_time', $row)
+                    <div class="flex items-center gap-2">
+                        {{ \Carbon\Carbon::parse($row->schedule_time)->format('h:i A') }}
+                    </div>
+                @endinteract
+                @interact('column_type_id', $row)
+                    <div class="flex items-center gap-2">
+                        {{ $row->type ? $row->type->value : 'N/A' }}
+                    </div>
+                @endinteract
+                @interact('column_created_by', $row)
+                    <div class="flex items-center gap-2">
+                        {{ $row->preparedBy ? $row->preparedBy->name : 'N/A' }}
+                    </div>
+                @endinteract
+                @interact('column_action', $row)
+                 @if($row->status == 'OPEN')
+                    <x-ts-dropdown icon="ellipsis-vertical" static lg>
+                        <a href="{{ route('schedule-entries', ['id' => $row->id]) }}">
+                            <x-ts-dropdown.items text="View schedule entries" separator icon="eye"/>
+                        </a>
+                        <x-ts-dropdown.items x-on:click="show = !show" text="Cancel" color="rose" separator icon="x-mark" wire:click="cancelScheduleAction({{$row->id}})"/>
+                    </x-ts-dropdown>
+                 @endif
             @endinteract
-            @interact('column_derby_id', $row)
-                {{$row->derby->title}}
-            @endinteract
-            @interact('column_schedule_date', $row)
-                <div class="flex items-center gap-2">
-                    {{ \Carbon\Carbon::parse($row->schedule_date)->format('M. d, Y') }}
-                </div>
-            @endinteract
-            @interact('column_schedule_time', $row)
-                <div class="flex items-center gap-2">
-                    {{ \Carbon\Carbon::parse($row->schedule_time)->format('h:i A') }}
-                </div>
-            @endinteract
-            @interact('column_type_id', $row)
-                <div class="flex items-center gap-2">
-                    {{ $row->type ? $row->type->value : 'N/A' }}
-                </div>
-            @endinteract
-            @interact('column_created_by', $row)
-                <div class="flex items-center gap-2">
-                    {{ $row->preparedBy ? $row->preparedBy->name : 'N/A' }}
-                </div>
-            @endinteract
-            @interact('column_action', $row)
-            <x-ts-dropdown icon="ellipsis-vertical" static lg>
-                @if ($row->status == 'OPEN')
-                    {{-- <a href="{{ route('event-booking-edit', ['id' => $row->id]) }}">
-                        <x-ts-dropdown.items text="Edit" icon="pencil-square" />
-                    </a>
-                    <x-ts-dropdown.items text="Confirm" icon="check-badge" wire:click="confirmEventAction({{ $row->id }}, '{{ $row->reference }}')" /> --}}
-                @endif
-                {{-- <a href="{{ route('event-booking-view', ['id' => $row->id]) }}">
-                    <x-ts-dropdown.items text="View" separator icon="eye" />
-                </a> --}}
-                <a href="{{ route('schedule-entries', ['id' => $row->id]) }}">
-                    <x-ts-dropdown.items text="Add Schedule Entries" separator icon="pencil-square"/>
-                </a>
-                    <x-ts-dropdown.items text="Cancel" color="rose" separator icon="x-mark" />
-            </x-ts-dropdown>
-        @endinteract
-    </x-ts-table>
+        </x-ts-table>
+    </x-ts-card>
 
     <x-ts-modal wire="scheduleFormModal" title="Create Schedule" lg center>
         <x-ts-card loading>

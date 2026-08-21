@@ -21,7 +21,21 @@ class DerbyApiController extends Controller
     public function getDerbyEntries(Request $request)
     {
         $derby_id = $request->query('derby_id');
-        $entries = Entry::where('derby_id', $derby_id)->get();
+        $search = $request->query('search');
+
+        if (! $derby_id) {
+            return response()->json([]);
+        }
+
+        $entries = Entry::where('derby_id', $derby_id)
+            ->when($search, function ($query, $search) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('entry_name', 'like', "%{$search}%")
+                      ->orWhere('owner', 'like', "%{$search}%");
+                });
+            })
+            ->get();
+
         return response()->json($entries);
     }
 }

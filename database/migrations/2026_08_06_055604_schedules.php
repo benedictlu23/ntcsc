@@ -16,7 +16,7 @@ return new class extends Migration
             $table->string('reference')->unique();
             $table->unsignedBigInteger('derby_id');
             $table->date('schedule_date');
-            $table->enum('status', ['OPEN', 'CLOSE', 'CANCELLED'])->default('OPEN');
+            $table->enum('status', ['OPEN', 'CLOSED', 'CANCELLED'])->default('OPEN');
             $table->time('schedule_time');
             $table->integer('game_per_hour');
             $table->integer('min_interval');

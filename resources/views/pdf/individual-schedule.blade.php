@@ -3,11 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
-    <title>Individual Fight Schedule - {{ $derby['title'] ?? 'Derby' }}</title>
+    <title>Individual Entries Schedule - {{ $derby['title'] ?? 'Derby' }}</title>
     <style>
         @page {
             size: A4 portrait;
-            margin: 12mm 15mm 15mm 15mm;
+            margin: 10mm 12mm 12mm 12mm;
         }
 
         * {
@@ -18,32 +18,18 @@
 
         body {
             font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-            color: #1a202c;
-            font-size: 11px;
-            line-height: 1.4;
+            color: #0f172a;
+            font-size: 10px;
+            line-height: 1.35;
             margin: 0;
             padding: 0;
             background-color: #ffffff;
         }
 
-        .entry-slip {
-            page-break-after: always;
-            break-after: page;
-            min-height: 100%;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-        }
-
-        .entry-slip:last-child {
-            page-break-after: avoid;
-            break-after: avoid;
-        }
-
         .header-container {
             border-bottom: 2px solid #0f172a;
             padding-bottom: 8px;
-            margin-bottom: 12px;
+            margin-bottom: 10px;
         }
 
         .header-top {
@@ -65,7 +51,7 @@
         }
 
         .arena-name {
-            font-size: 15px;
+            font-size: 14px;
             font-weight: 800;
             letter-spacing: 0.5px;
             color: #0f172a;
@@ -74,7 +60,7 @@
         }
 
         .derby-title {
-            font-size: 13px;
+            font-size: 12.5px;
             font-weight: 700;
             color: #1e3a8a;
             text-transform: uppercase;
@@ -82,7 +68,7 @@
         }
 
         .derby-meta {
-            font-size: 9.5px;
+            font-size: 9px;
             color: #475569;
             margin: 0;
         }
@@ -91,239 +77,170 @@
             display: inline-block;
             background-color: #0f172a;
             color: #ffffff;
-            font-size: 10px;
+            font-size: 9.5px;
             font-weight: 700;
-            padding: 4px 10px;
-            border-radius: 4px;
+            padding: 3px 8px;
+            border-radius: 3px;
             text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-bottom: 4px;
+            letter-spacing: 0.4px;
+            margin-bottom: 3px;
         }
 
         .ref-pill {
             font-family: 'Courier New', Courier, monospace;
-            font-size: 10px;
+            font-size: 9.5px;
             font-weight: 700;
             color: #334155;
         }
 
-        /* Entry Information Banner */
-        .entry-banner {
+        /* Summary Banner */
+        .summary-banner {
             background-color: #f8fafc;
             border: 1px solid #cbd5e1;
-            border-left: 5px solid #2563eb;
-            border-radius: 4px;
-            padding: 10px 12px;
-            margin-bottom: 14px;
+            border-left: 4px solid #2563eb;
+            border-radius: 3px;
+            padding: 6px 10px;
+            margin-bottom: 10px;
         }
 
-        .entry-banner-table {
+        .summary-table {
             width: 100%;
             border-collapse: collapse;
         }
 
-        .entry-banner-table td {
-            padding: 2px 4px;
-            vertical-align: top;
+        .summary-table td {
+            padding: 1px 4px;
+            vertical-align: middle;
         }
 
-        .entry-label {
-            font-size: 9px;
+        .summary-label {
+            font-size: 8.5px;
             font-weight: 700;
             color: #64748b;
             text-transform: uppercase;
-            letter-spacing: 0.5px;
         }
 
-        .entry-value-primary {
-            font-size: 14px;
-            font-weight: 800;
+        .summary-value {
+            font-size: 10px;
+            font-weight: 700;
             color: #0f172a;
-            text-transform: uppercase;
         }
 
-        .entry-value {
-            font-size: 11px;
-            font-weight: 700;
-            color: #1e293b;
-        }
-
-        /* Match Table */
-        .table-section-title {
-            font-size: 10.5px;
-            font-weight: 700;
-            color: #334155;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin: 0 0 6px 0;
-        }
-
-        .matches-table {
+        /* Program Table */
+        .program-table {
             width: 100%;
             border-collapse: collapse;
-            margin-bottom: 16px;
+            margin-bottom: 14px;
         }
 
-        .matches-table th {
+        .program-table thead {
+            display: table-header-group;
+        }
+
+        .program-table tr {
+            page-break-inside: avoid;
+            break-inside: avoid;
+        }
+
+        .program-table th {
             background-color: #0f172a;
             color: #ffffff;
             font-size: 9px;
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: 0.4px;
-            padding: 6px 5px;
-            text-align: center;
+            padding: 5px 6px;
             border: 1px solid #0f172a;
-        }
-
-        .matches-table th.text-left {
-            text-align: left;
-        }
-
-        .matches-table td {
-            padding: 6px 5px;
-            font-size: 10px;
-            border: 1px solid #cbd5e1;
             text-align: center;
+        }
+
+        .program-table th.col-entry {
+            text-align: left;
+            padding-left: 8px;
+            width: 44%;
+        }
+
+        .program-table th.col-fn {
+            width: 12%;
+        }
+
+        .program-table th.col-wt {
+            width: 15%;
+        }
+
+        .program-table th.col-wb {
+            width: 17%;
+        }
+
+        .program-table th.col-lb {
+            width: 12%;
+        }
+
+        .program-table td {
+            border: 1px solid #94a3b8;
+            padding: 4.5px 6px;
+            font-size: 9.5px;
             vertical-align: middle;
         }
 
-        .matches-table td.text-left {
+        .entry-name-cell {
             text-align: left;
+            padding-left: 8px;
+            background-color: #ffffff;
+            vertical-align: middle;
+            border-right: 1px solid #94a3b8;
         }
 
-        .matches-table tbody tr:nth-child(even) {
-            background-color: #f8fafc;
-        }
-
-        .matches-table .fight-num {
-            font-weight: 800;
-            font-size: 12px;
-            color: #0f172a;
-        }
-
-        .matches-table .time-col {
-            font-size: 9.5px;
-            font-weight: 600;
-            color: #334155;
-            white-space: nowrap;
-        }
-
-        .matches-table .side-tag {
-            display: inline-block;
-            padding: 2px 5px;
-            font-size: 8.5px;
-            font-weight: 700;
-            border-radius: 3px;
-            text-transform: uppercase;
-        }
-
-        .side-left {
-            background-color: #dbeafe;
-            color: #1e40af;
-            border: 1px solid #bfdbfe;
-        }
-
-        .side-right {
-            background-color: #fef3c7;
-            color: #92400e;
-            border: 1px solid #fde68a;
-        }
-
-        .matches-table .my-data {
-            font-weight: 700;
-            color: #0f172a;
-        }
-
-        .matches-table .opp-entry-name {
-            font-weight: 700;
-            color: #0f172a;
-        }
-
-        .matches-table .opp-owner {
-            font-size: 8.5px;
-            color: #64748b;
-        }
-
-        .gap-badge {
-            font-weight: 700;
+        .entry-name-title {
             font-size: 10px;
-        }
-
-        .gap-warning {
-            color: #dc2626;
             font-weight: 800;
-        }
-
-        /* Instructions & Rules notice */
-        .notice-box {
-            background-color: #f1f5f9;
-            border: 1px dashed #94a3b8;
-            border-radius: 4px;
-            padding: 8px 10px;
-            margin-bottom: 18px;
-            font-size: 9px;
-            color: #475569;
-        }
-
-        .notice-title {
-            font-weight: 700;
-            color: #1e293b;
+            color: #0f172a;
             text-transform: uppercase;
-            margin-bottom: 3px;
+            letter-spacing: 0.2px;
+            line-height: 1.25;
         }
 
-        .notice-box ul {
-            margin: 0;
-            padding-left: 15px;
-        }
-
-        .notice-box li {
-            margin-bottom: 2px;
-        }
-
-        /* Signatures footer */
-        .signatures-container {
-            margin-top: 15px;
-            padding-top: 10px;
-        }
-
-        .signatures-table {
-            width: 100%;
-            border-collapse: collapse;
-        }
-
-        .signatures-table td {
-            width: 33.33%;
-            padding: 0 10px;
-            text-align: center;
-            vertical-align: bottom;
-        }
-
-        .sig-line {
-            border-bottom: 1px solid #475569;
-            height: 32px;
-            margin-bottom: 4px;
-        }
-
-        .sig-label {
-            font-size: 9px;
-            font-weight: 700;
-            color: #334155;
-            text-transform: uppercase;
-        }
-
-        .sig-sub {
+        .entry-owner-sub {
             font-size: 8px;
+            font-weight: 600;
             color: #64748b;
+            margin-top: 1px;
+        }
+
+        .cell-fn {
+            text-align: center;
+            font-weight: 800;
+            font-size: 10px;
+            color: #0f172a;
+        }
+
+        .cell-wt {
+            text-align: center;
+            font-weight: 600;
+            color: #1e293b;
+        }
+
+        .cell-wb {
+            text-align: center;
+            font-weight: 600;
+            color: #1e293b;
+        }
+
+        .cell-lb {
+            text-align: center;
+            color: #64748b;
+        }
+
+        .entry-divider-row td {
+            border-bottom: 1.5px solid #475569;
         }
 
         .footer-note {
-            margin-top: 12px;
-            border-top: 1px solid #e2e8f0;
-            padding-top: 6px;
+            margin-top: 10px;
+            border-top: 1px solid #cbd5e1;
+            padding-top: 5px;
             font-size: 8px;
-            color: #94a3b8;
+            color: #64748b;
             display: table;
             width: 100%;
         }
@@ -338,186 +255,137 @@
             text-align: right;
         }
 
-        .no-fights {
-            padding: 25px;
+        .no-records {
+            padding: 20px;
             text-align: center;
             color: #64748b;
             font-style: italic;
             border: 1px solid #cbd5e1;
             background-color: #f8fafc;
-            border-radius: 4px;
         }
     </style>
 </head>
 <body>
 
-@forelse($entries as $entryData)
-    <div class="entry-slip">
-        <div>
-            {{-- Header --}}
-            <div class="header-container">
-                <div class="header-top">
-                    <div class="header-left">
-                        <div class="arena-name">NTCSC DERBY MANAGEMENT SYSTEM</div>
-                        <div class="derby-title">{{ $derby['title'] }}</div>
-                        <div class="derby-meta">
-                            {{ $derby['type'] }} &bull; 
-                            Date: <strong>{{ $schedule['date'] }}</strong> &bull; 
-                            Start Time: <strong>{{ $schedule['time'] }}</strong>
-                            @if(!empty($schedule['game_per_hour']))
-                                &bull; Games/Hr: {{ $schedule['game_per_hour'] }}
-                            @endif
-                            @if(!empty($schedule['min_interval']))
-                                &bull; Min Interval: {{ $schedule['min_interval'] }}
-                            @endif
-                        </div>
-                    </div>
-                    <div class="header-right">
-                        <div class="report-badge">Individual Schedule</div>
-                        <div class="ref-pill">Ref: {{ $schedule['reference'] }}</div>
-                    </div>
+    {{-- Header --}}
+    <div class="header-container">
+        <div class="header-top">
+            <div class="header-left">
+                <div class="arena-name">NEW TAGUM CITY SPORTS CENTER</div>
+                <div class="derby-title">{{ $derby['title'] ?? 'Derby' }}</div>
+                <div class="derby-meta">
+                    {{ $derby['type'] ?? 'N/A' }} &bull; 
+                    Date: <strong>{{ $schedule['date'] ?? 'N/A' }}</strong> &bull; 
+                    Start Time: <strong>{{ $schedule['time'] ?? 'N/A' }}</strong>
+                    @if(!empty($schedule['game_per_hour']))
+                        &bull; Games/Hr: <strong>{{ $schedule['game_per_hour'] }}</strong>
+                    @endif
+                    @if(!empty($schedule['min_interval']))
+                        &bull; Min Interval: <strong>{{ $schedule['min_interval'] }}</strong>
+                    @endif
                 </div>
             </div>
-
-            {{-- Entry Banner --}}
-            <div class="entry-banner">
-                <table class="entry-banner-table">
-                    <tr>
-                        <td style="width: 45%;">
-                            <div class="entry-label">Entry Name</div>
-                            <div class="entry-value-primary">{{ $entryData['entry_name'] }}</div>
-                        </td>
-                        <td style="width: 30%;">
-                            <div class="entry-label">Owner / Handler</div>
-                            <div class="entry-value">{{ $entryData['owner'] ?? '-' }}</div>
-                        </td>
-                        <td style="width: 25%;">
-                            <div class="entry-label">Place / Origin</div>
-                            <div class="entry-value">{{ $entryData['place'] ?? '-' }}</div>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td style="padding-top: 6px;">
-                            <span class="entry-label">Registered Cocks:</span>
-                            <strong>{{ $entryData['total_entries'] }}</strong>
-                        </td>
-                        <td style="padding-top: 6px;">
-                            <span class="entry-label">Scheduled Fights:</span>
-                            <strong style="color: #1e40af;">{{ $entryData['total_fights'] }}</strong>
-                        </td>
-                        <td style="padding-top: 6px;">
-                            <span class="entry-label">Status:</span>
-                            <strong>{{ $schedule['status'] }}</strong>
-                        </td>
-                    </tr>
-                </table>
+            <div class="header-right">
+                <div class="report-badge">Individual Schedule</div>
+                <div class="ref-pill">Ref: {{ $schedule['reference'] ?? 'SCH' }}</div>
             </div>
+        </div>
+    </div>
 
-            {{-- Fights Table --}}
-            <div class="table-section-title">Assigned Match-Ups & Schedule</div>
+    {{-- Summary Bar --}}
+    <div class="summary-banner">
+        <table class="summary-table">
+            <tr>
+                <td style="width: 25%;">
+                    <span class="summary-label">Total Entries:</span>
+                    <strong class="summary-value">{{ count($entries) }}</strong>
+                </td>
+                <td style="width: 25%;">
+                    <span class="summary-label">Total Cocks:</span>
+                    <strong class="summary-value">{{ array_sum(array_column($entries, 'total_entries')) }}</strong>
+                </td>
+                <td style="width: 25%;">
+                    <span class="summary-label">Scheduled Fights:</span>
+                    <strong class="summary-value" style="color: #1e40af;">{{ array_sum(array_column($entries, 'total_fights')) }}</strong>
+                </td>
+                <td style="width: 25%; text-align: right;">
+                    <span class="summary-label">Status:</span>
+                    <strong class="summary-value">{{ $schedule['status'] ?? 'N/A' }}</strong>
+                </td>
+            </tr>
+        </table>
+    </div>
 
-            @if(count($entryData['fights']) > 0)
-                <table class="matches-table">
-                    <thead>
-                        <tr>
-                            <th style="width: 7%;">Fight #</th>
-                            <th style="width: 10%;">Time</th>
-                            <th style="width: 8%;">Side</th>
-                            <th style="width: 11%;">Wing Band</th>
-                            <th style="width: 9%;">Weight</th>
-                            <th style="width: 25%;" class="text-left">Opponent Entry</th>
-                            <th style="width: 11%;">Opp. WB</th>
-                            <th style="width: 9%;">Opp. Wt</th>
-                            <th style="width: 10%;">Gap</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($entryData['fights'] as $fight)
-                            <tr>
-                                <td>
-                                    <span class="fight-num">{{ $fight['fight_number'] }}</span>
-                                </td>
-                                <td class="time-col">{{ $fight['start_time'] }}</td>
-                                <td>
-                                    <span class="side-tag {{ $fight['position'] === 'LEFT' ? 'side-left' : 'side-right' }}">
-                                        {{ $fight['position'] }}
-                                    </span>
-                                </td>
-                                <td class="my-data">{{ $fight['wing_band'] }}</td>
-                                <td class="my-data">{{ $fight['weight'] }}</td>
-                                <td class="text-left">
-                                    <div class="opp-entry-name">{{ $fight['opponent_entry'] }}</div>
-                                    <div class="opp-owner">{{ $fight['opponent_owner'] }} @if(!empty($fight['opponent_place'])) &bull; {{ $fight['opponent_place'] }} @endif</div>
-                                </td>
-                                <td>{{ $fight['opponent_wing_band'] }}</td>
-                                <td>{{ $fight['opponent_weight'] }}</td>
-                                <td>
-                                    <span class="gap-badge {{ $fight['weight_gap'] > 30 ? 'gap-warning' : '' }}">
-                                        {{ $fight['weight_gap'] }}
-                                    </span>
-                                </td>
+    {{-- Entries Table Matching Physical Program Format --}}
+    @if(count($entries) > 0)
+        <table class="program-table">
+            <thead>
+                <tr>
+                    <th class="col-entry">ENTRY NAME</th>
+                    <th class="col-fn">FN</th>
+                    <th class="col-wt">WT.</th>
+                    <th class="col-wb">WB</th>
+                    <th class="col-lb">LB</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($entries as $entry)
+                    @php
+                        $cocks = $entry['cocks'] ?? [];
+                        $cockCount = count($cocks);
+                    @endphp
+
+                    @if($cockCount > 0)
+                        @foreach($cocks as $index => $cock)
+                            <tr class="{{ $index === $cockCount - 1 ? 'entry-divider-row' : '' }}">
+                                @if($index === 0)
+                                    <td rowspan="{{ $cockCount }}" class="entry-name-cell">
+                                        <div class="entry-name-title">{{ $entry['entry_name'] }}</div>
+                                        @if(!empty($entry['owner']))
+                                            <div class="entry-owner-sub">
+                                                {{ $entry['owner'] }}
+                                                @if(!empty($entry['place'])) &bull; {{ $entry['place'] }} @endif
+                                            </div>
+                                        @endif
+                                    </td>
+                                @endif
+                                <td class="cell-fn">{{ $cock['fight_number'] ?? '-' }}</td>
+                                <td class="cell-wt">{{ $cock['weight'] ?? '-' }}</td>
+                                <td class="cell-wb">{{ $cock['wing_band'] ?? '-' }}</td>
+                                <td class="cell-lb">{{ $cock['leg_band'] ?? '' }}</td>
                             </tr>
                         @endforeach
-                    </tbody>
-                </table>
-            @else
-                <div class="no-fights">
-                    No scheduled fights assigned for this entry yet.
-                </div>
-            @endif
-
-            {{-- Instructions --}}
-            <div class="notice-box">
-                <div class="notice-title">Important Reminders for Handlers / Owners</div>
-                <ul>
-                    <li>Please be at the holding / matching area at least <strong>5 fights before</strong> your scheduled fight number.</li>
-                    <li>Verify all wing bands and weights with the pit officials before entering the pit arena.</li>
-                    <li>No gaffing or tape changes are permitted without official matchmaker supervision.</li>
-                </ul>
-            </div>
+                    @else
+                        <tr class="entry-divider-row">
+                            <td class="entry-name-cell">
+                                <div class="entry-name-title">{{ $entry['entry_name'] }}</div>
+                                @if(!empty($entry['owner']))
+                                    <div class="entry-owner-sub">
+                                        {{ $entry['owner'] }}
+                                        @if(!empty($entry['place'])) &bull; {{ $entry['place'] }} @endif
+                                    </div>
+                                @endif
+                            </td>
+                            <td class="cell-fn">-</td>
+                            <td class="cell-wt">-</td>
+                            <td class="cell-wb">-</td>
+                            <td class="cell-lb"></td>
+                        </tr>
+                    @endif
+                @endforeach
+            </tbody>
+        </table>
+    @else
+        <div class="no-records">
+            No registered entries found for this schedule.
         </div>
+    @endif
 
-        {{-- Signatures --}}
-        <div>
-            <div class="signatures-container">
-                <table class="signatures-table">
-                    <tr>
-                        <td>
-                            <div class="sig-line"></div>
-                            <div class="sig-label">Entry Owner / Handler</div>
-                            <div class="sig-sub">Conforme / Signature</div>
-                        </td>
-                        <td>
-                            <div class="sig-line"></div>
-                            <div class="sig-label">Matchmaker / Pit Master</div>
-                            <div class="sig-sub">Certified Correct</div>
-                        </td>
-                        <td>
-                            <div class="sig-line"></div>
-                            <div class="sig-label">Pit Director / Arena Official</div>
-                            <div class="sig-sub">Approved</div>
-                        </td>
-                    </tr>
-                </table>
-            </div>
-
-            <div class="footer-note">
-                <div class="footer-left">Generated on: {{ $generated_at }} &bull; Reference: {{ $schedule['reference'] }}</div>
-                <div class="footer-right">Entry: {{ $entryData['entry_name'] }}</div>
-            </div>
-        </div>
+    {{-- Footer --}}
+    <div class="footer-note">
+        <div class="footer-left">Generated: {{ $generated_at }} &bull; NTCSC Derby Management System</div>
+        <div class="footer-right">Schedule Ref: {{ $schedule['reference'] ?? 'SCH' }}</div>
     </div>
-@empty
-    <div class="entry-slip">
-        <div class="header-container">
-            <div class="arena-name">NTCSC DERBY MANAGEMENT SYSTEM</div>
-            <div class="derby-title">{{ $derby['title'] ?? 'Derby' }}</div>
-        </div>
-        <div class="no-fights">
-            No entries or scheduled fights found for this schedule.
-        </div>
-    </div>
-@endforelse
 
 </body>
 </html>

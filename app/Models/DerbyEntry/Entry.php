@@ -34,4 +34,9 @@ class Entry extends Model
     {
         return $this->hasMany(EntryDetail::class, 'entry_id');
     }
+
+    public function adjustmentLogs()
+    {
+        return $this->hasMany(AdjustmentLog::class, 'entry_id')->latest();
+    }
 }

@@ -381,7 +381,7 @@
     <div class="header-container">
         <div class="header-top">
             <div class="header-left">
-                <div class="arena-name">NTCSC DERBY MANAGEMENT SYSTEM</div>
+                <div class="arena-name">NEW TAGUM CITY SPORTS CENTER</div>
                 <div class="derby-title">{{ $derby['title'] }}</div>
                 <div class="derby-meta">
                     {{ $derby['type'] }} &bull; 
@@ -396,7 +396,7 @@
                 </div>
             </div>
             <div class="header-right">
-                <div class="report-badge">Official Fight Schedule</div>
+                <div class="report-badge">Fight Schedule</div>
                 <div class="ref-pill">Ref: {{ $schedule['reference'] }}</div>
             </div>
         </div>
@@ -499,7 +499,7 @@
         </div>
     @endif
 
-    {{-- Reminders --}}
+    {{-- Reminders
     <div class="notice-box">
         <div class="notice-title">Important Reminders for Handlers & Pit Officials</div>
         <ul>
@@ -507,10 +507,10 @@
             <li>All wing bands and weights must be verified by match officials prior to pit entry.</li>
             <li>Any matching disputes or weight discrepancies must be reported immediately to the matchmaker.</li>
         </ul>
-    </div>
+    </div> --}}
 
     {{-- Signatures --}}
-    <div class="signatures-container">
+    {{-- <div class="signatures-container">
         <table class="signatures-table">
             <tr>
                 <td>
@@ -530,11 +530,11 @@
                 </td>
             </tr>
         </table>
-    </div>
+    </div> --}}
 
     <div class="footer-note">
         <div class="footer-left">Generated on: {{ $generated_at }} &bull; Reference: {{ $schedule['reference'] }}</div>
-        <div class="footer-right">NTCSC Derby Management System</div>
+        <div class="footer-right">NTCSC System</div>
     </div>
 
 </body>

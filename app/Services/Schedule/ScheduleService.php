@@ -82,18 +82,29 @@ class ScheduleService
                 ->where('fight_number', $data['fight_number'])
                 ->first();
 
-            // Optional: Handle case where record doesn't exist
             if (!$schedDetail) {
-                throw new \Exception("Schedule detail not found for the given IDs.");
+                throw new \Exception("Fight #{$data['fight_number']} slot not found in schedule.");
             }
+
+            // Remove this match if it was already placed in another slot of this schedule
+            $this->schedDetail
+                ->where('schedule_id', $data['schedule_id'])
+                ->where('match_id', $data['match_id'])
+                ->where('fight_number', '!=', $data['fight_number'])
+                ->update([
+                    'match_id'  => null,
+                    'highlight' => null,
+                ]);
 
             // 2. Update the model
             $schedDetail->update([
                 'match_id' => $data['match_id'],
             ]);
 
-            // 3. Return the model instance to satisfy the return type
-            return $schedDetail;
+            // 3. Recalculate interval violations across all scheduled fights
+            $this->recalculateIntervalViolations((int) $data['schedule_id']);
+
+            return $schedDetail->fresh();
         });
     }
 
@@ -155,7 +166,76 @@ class ScheduleService
                 'match_id'  => $tempMatchId,
                 'highlight' => $tempHighlight,
             ]);
+
+            // Recalculate interval violations across all scheduled fights
+            $this->recalculateIntervalViolations($scheduleId);
         });
+    }
+
+    public function recalculateIntervalViolations(int $scheduleId): void
+    {
+        $schedule = $this->scheduleModel->findOrFail($scheduleId);
+        $minInterval = max(1, (int) $schedule->min_interval);
+
+        $details = $this->schedDetail
+            ->where('schedule_id', $scheduleId)
+            ->with([
+                'match.matchLeft.entryDetail',
+                'match.matchRight.entryDetail',
+            ])
+            ->orderBy('fight_number', 'asc')
+            ->get();
+
+        $lastFightPerEntry = [];
+
+        foreach ($details as $detail) {
+            if (! $detail->match_id || ! $detail->match) {
+                if ($detail->highlight !== null) {
+                    $detail->update(['highlight' => null]);
+                }
+                continue;
+            }
+
+            $leftEntryId = $detail->match->matchLeft?->entryDetail?->entry_id;
+            $rightEntryId = $detail->match->matchRight?->entryDetail?->entry_id;
+
+            $hasViolation = false;
+
+            if ($leftEntryId) {
+                if (isset($lastFightPerEntry[$leftEntryId])) {
+                    $gap = $detail->fight_number - $lastFightPerEntry[$leftEntryId];
+                    if ($gap < $minInterval) {
+                        $hasViolation = true;
+                    }
+                }
+            }
+
+            if ($rightEntryId) {
+                if (isset($lastFightPerEntry[$rightEntryId])) {
+                    $gap = $detail->fight_number - $lastFightPerEntry[$rightEntryId];
+                    if ($gap < $minInterval) {
+                        $hasViolation = true;
+                    }
+                }
+            }
+
+            if ($hasViolation) {
+                if ($detail->highlight !== 'red') {
+                    $detail->update(['highlight' => 'red']);
+                }
+            } else {
+                if ($detail->highlight === 'red') {
+                    $detail->update(['highlight' => null]);
+                }
+            }
+
+            if ($leftEntryId) {
+                $lastFightPerEntry[$leftEntryId] = $detail->fight_number;
+            }
+            if ($rightEntryId) {
+                $lastFightPerEntry[$rightEntryId] = $detail->fight_number;
+            }
+        }
     }
 
     public function autofillSchedule(int $scheduleId): array
@@ -470,68 +550,65 @@ class ScheduleService
 
         $entries = $entriesQuery->orderBy('entry_name', 'asc')->get();
 
-        $entriesData = $entries->map(function ($entry) use ($schedule) {
-            $fights = [];
+        // Build a map of entry_detail_id => schedule info for this schedule
+        $detailFightsMap = [];
+        foreach ($schedule->scheduleDetails as $detail) {
+            $match = $detail->match;
+            if (! $match) {
+                continue;
+            }
 
-            foreach ($schedule->scheduleDetails as $detail) {
-                $match = $detail->match;
-                if (! $match) {
-                    continue;
-                }
+            $left = $match->matchLeft?->entryDetail;
+            $right = $match->matchRight?->entryDetail;
 
-                $left = $match->matchLeft?->entryDetail;
-                $right = $match->matchRight?->entryDetail;
-
-                $leftEntry = $left?->entry;
-                $rightEntry = $right?->entry;
-
-                $isLeft = $leftEntry && $leftEntry->id === $entry->id;
-                $isRight = $rightEntry && $rightEntry->id === $entry->id;
-
-                if (! $isLeft && ! $isRight) {
-                    continue;
-                }
-
-                $myDetail = $isLeft ? $left : $right;
-                $oppDetail = $isLeft ? $right : $left;
-                $oppEntry = $isLeft ? $rightEntry : $leftEntry;
-
-                $myWeight = $myDetail?->weight ?? 0;
-                $oppWeight = $oppDetail?->weight ?? 0;
-                $gap = ($myDetail && $oppDetail) ? abs($myWeight - $oppWeight) : 0;
-
-                $fights[] = [
-                    'fight_number'       => $detail->fight_number,
-                    'start_time'         => $detail->start_time ? Carbon::parse($detail->start_time)->format('h:i A') : '-',
-                    'start_date'         => $detail->start_date ? Carbon::parse($detail->start_date)->format('M d, Y') : null,
-                    'position'           => $isLeft ? 'LEFT' : 'RIGHT',
-                    'wing_band'          => $myDetail?->wing_band ?? '-',
-                    'weight'             => $myWeight ?: '-',
-                    'opponent_entry'     => $oppEntry?->entry_name ?? 'TBD',
-                    'opponent_owner'     => $oppEntry?->owner ?? '-',
-                    'opponent_place'     => $oppEntry?->place ?? '-',
-                    'opponent_wing_band' => $oppDetail?->wing_band ?? '-',
-                    'opponent_weight'    => $oppWeight ?: '-',
-                    'weight_gap'         => $gap,
-                    'highlight'          => $detail->highlight,
+            if ($left) {
+                $detailFightsMap[$left->id] = [
+                    'fight_number' => $detail->fight_number,
+                    'start_time'   => $detail->start_time ? Carbon::parse($detail->start_time)->format('h:i A') : '-',
+                    'start_date'   => $detail->start_date ? Carbon::parse($detail->start_date)->format('M d, Y') : null,
                 ];
             }
+            if ($right) {
+                $detailFightsMap[$right->id] = [
+                    'fight_number' => $detail->fight_number,
+                    'start_time'   => $detail->start_time ? Carbon::parse($detail->start_time)->format('h:i A') : '-',
+                    'start_date'   => $detail->start_date ? Carbon::parse($detail->start_date)->format('M d, Y') : null,
+                ];
+            }
+        }
+
+        $entriesData = $entries->map(function ($entry) use ($detailFightsMap) {
+            $cocks = $entry->entryDetails->map(function ($detail) use ($detailFightsMap) {
+                $fightInfo = $detailFightsMap[$detail->id] ?? null;
+                return [
+                    'id'           => $detail->id,
+                    'fight_number' => $fightInfo['fight_number'] ?? null,
+                    'start_time'   => $fightInfo['start_time'] ?? '-',
+                    'start_date'   => $fightInfo['start_date'] ?? null,
+                    'weight'       => $detail->weight ?: '-',
+                    'wing_band'    => $detail->wing_band ?: '-',
+                    'leg_band'     => $detail->leg_band ?? '',
+                ];
+            })->sortBy(function ($cock) {
+                return $cock['fight_number'] !== null ? (int) $cock['fight_number'] : 999999;
+            })->values()->toArray();
 
             return [
                 'entry_id'      => $entry->id,
                 'entry_name'    => $entry->entry_name,
                 'owner'         => $entry->owner,
                 'place'         => $entry->place,
-                'total_entries' => $entry->entryDetails->count(),
-                'total_fights'  => count($fights),
-                'fights'        => $fights,
+                'total_entries' => count($cocks),
+                'total_fights'  => count(array_filter($cocks, fn ($c) => ! empty($c['fight_number']))),
+                'cocks'         => $cocks,
+                'fights'        => $cocks,
             ];
         })
-        ->filter(function ($item) use ($entryId) {
-            return $entryId ? true : count($item['fights']) > 0;
-        })
-        ->values()
-        ->toArray();
+            ->filter(function ($item) use ($entryId) {
+                return $entryId ? true : (count($item['cocks']) > 0 || count($item['fights']) > 0);
+            })
+            ->values()
+            ->toArray();
 
         return [
             'schedule' => [
@@ -637,5 +714,63 @@ class ScheduleService
             'generated_at' => Carbon::now()->format('F d, Y h:i A'),
             'fights'       => $fights,
         ];
+    }
+
+    public function resetSchedule(int $schedule_id): Schedule
+    {
+        return DB::transaction(function () use ($schedule_id) {
+            // 1. Fetch the ScheduleDetails to delete them (as you were doing)
+            $details = $this->schedDetail
+                ->where('schedule_id', $schedule_id)
+                ->get();
+
+
+
+            DB::update("
+                UPDATE schedule_details 
+                SET match_id = null,
+                highlight = null
+                WHERE schedule_id = ? 
+            ", [$schedule_id]);
+            $schedule = Schedule::findOrFail($schedule_id);
+
+            return $schedule;
+        });
+    }
+
+    public function cancelSchedule(int $sched_id): Schedule
+    {
+        return DB::transaction(function () use ($sched_id) {
+            $sched = $this->scheduleModel->findOrFail($sched_id);
+
+            if ($sched->status == 'CANCELLED') {
+                throw new \Exception("Schedule already cancelled no action applied.");
+            } elseif ($sched->status == 'CLOSED') {
+                throw new \Exception("Schedule already closed, cannot cancelled.");
+            }
+
+            $sched->update(['status' => 'CANCELLED']);
+
+            return $sched;
+        });
+    }
+
+    public function removeFromScheduleEntry(array $data): Schedule
+    {
+        return DB::transaction(function () use ($data) {
+            DB::update("
+                UPDATE schedule_details 
+                SET match_id = null,
+                highlight = null
+                WHERE schedule_id = ? 
+                AND match_id = ?
+            ", [$data['schedule_id'], $data['match_id']]);
+
+            $this->recalculateIntervalViolations((int) $data['schedule_id']);
+
+            $schedule = Schedule::findOrFail($data['schedule_id']);
+
+            return $schedule;
+        });
     }
 }

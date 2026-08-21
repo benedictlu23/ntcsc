@@ -6,15 +6,12 @@ use Illuminate\Database\Eloquent\Builder;
 use TallStackUi\Traits\Interactions;
 use App\Models\Derby\Derby;
 use App\Models\DerbyEntry\Entry;
+use App\Models\DerbyEntry\AdjustmentLog;
 use App\Services\Entry\EntryService;
-//add carbon for date formatting
 use Carbon\Carbon;
-
 use App\Models\Settings\SystemParameter;
-
-
-
-
+use Livewire\Attributes\Computed;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 
 new class extends Component
@@ -26,7 +23,7 @@ new class extends Component
     public ?array $dates = null;
     public ?int $quantity = 10;
     public $entryDetailsRow = [];
-    public $registeredEntryRow = [];
+    // public $registeredEntryRow = [];
 
 
     //validation rules
@@ -55,6 +52,18 @@ new class extends Component
         $owner,
         $place;
 
+    // EDIT ENTRY STATE
+    public bool $editEntryModal = false;
+    public ?int $editingEntryId = null;
+    public $editEntryName;
+    public $editOwner;
+    public $editPlace;
+    public array $editEntryDetailsRow = [];
+
+    // AUDIT LOGS STATE
+    public bool $showLogsModal = false;
+    public $selectedEntryLogs = [];
+    public ?string $selectedEntryNameForLogs = null;
 
     public array $sort = [
             'column' => 'created_at',
@@ -72,7 +81,7 @@ new class extends Component
             $this->maxEntryNumber = $derby->max_entry;
             $this->derbyType = $derby->type ? $derby->type->value : 'N/A';
             $rows = $this->maxEntryNumber;
-            $this->refreshRegisteredEntries();
+            // $this->refreshRegisteredEntries();
             while ($rows > 0) {
                 $this->entryDetailsRow[] = [
                     'entry_no' => $this->maxEntryNumber - $rows + 1,
@@ -91,16 +100,41 @@ new class extends Component
         }
     }
 
-    public function refreshRegisteredEntries()
+    // public function refreshRegisteredEntries()
+    // {
+    //     if ($this->derbyId) {
+    //         $this->registeredEntryRow = Derby::find($this->derbyId)->entries()
+    //             ->with('entryDetails')
+    //             ->when($this->search, function (Builder $query) {
+    //                 return $query->where('entry_name', 'like', "%{$this->search}%")->orWhere('owner', 'like', "%{$this->search}%");
+    //             })
+    //             ->get();
+    //         $this->totalRegisteredEntries = count($this->registeredEntryRow);
+    //     } else {
+    //         $this->registeredEntryRow = [];
+    //         $this->totalRegisteredEntries = 0;
+    //     }
+    // } 
+
+    #[Computed]
+    public function registeredEntryRow() : LengthAwarePaginator
     {
-        if ($this->derbyId) {
-            $this->registeredEntryRow = Derby::find($this->derbyId)->entries()->get();
+        if($this->derbyId){
+            return Derby::find($this->derbyId)->entries()
+                ->with('entryDetails')
+                ->when($this->search, function (Builder $query) {
+                    return $query->where('entry_name', 'like', "%{$this->search}%")->orWhere('owner', 'like', "%{$this->search}%");
+                })
+                ->orderBy(...array_values($this->sort))
+                ->paginate($this->quantity)
+                ->withQueryString();
             $this->totalRegisteredEntries = count($this->registeredEntryRow);
         } else {
             $this->registeredEntryRow = [];
             $this->totalRegisteredEntries = 0;
+            return new LengthAwarePaginator([], 0, $this->quantity ?? 25);
         }
-    } 
+    }
 
     public function createEntryAction()
     {
@@ -143,13 +177,107 @@ new class extends Component
             $this->toast()
                 ->success('Entry Created', 'The entry ' . $entry->entry_name . ' has been created successfully.')
                 ->send();
-            $this->refreshRegisteredEntries();
+            // $this->refreshRegisteredEntries();
 
         } catch (\Exception $e) {
             $this->toast()
                 ->error('Error', 'An error occurred while creating the entry: ' . $e->getMessage())
                 ->send();
         }
+    }
+
+    public function openEditModal($entryId)
+    {
+        $entry = Entry::with('entryDetails')->find($entryId);
+        if (!$entry) {
+            $this->toast()->error('Error', 'Entry not found.')->send();
+            return;
+        }
+
+        $this->editingEntryId = $entry->id;
+        $this->editEntryName = $entry->entry_name;
+        $this->editOwner = $entry->owner;
+        $this->editPlace = $entry->place;
+
+        $this->editEntryDetailsRow = $entry->entryDetails->map(function ($detail, $index) {
+            return [
+                'id' => $detail->id,
+                'entry_no' => $index + 1,
+                'weight' => (string)($detail->weight ?? ''),
+                'wing_band' => (string)($detail->wing_band ?? ''),
+            ];
+        })->toArray();
+
+        $this->editEntryModal = true;
+    }
+
+    public function updateEntry(EntryService $entryService)
+    {
+        $this->validate([
+            'editEntryName' => 'required|string|max:255',
+            'editOwner' => 'required|string|max:255',
+            'editPlace' => 'required|string|max:255',
+            'editEntryDetailsRow' => 'nullable|array',
+            'editEntryDetailsRow.*.weight' => 'nullable',
+            'editEntryDetailsRow.*.wing_band' => 'nullable|string|max:255',
+        ], [
+            'editEntryName.required' => 'The entry name field is required.',
+            'editOwner.required' => 'The owner field is required.',
+            'editPlace.required' => 'The place field is required.',
+        ]);
+
+        try {
+            if (!$this->editingEntryId) {
+                $this->toast()->error('Error', 'No entry selected for editing.')->send();
+                return;
+            }
+
+            $data = [
+                'entry_name' => $this->editEntryName,
+                'owner' => $this->editOwner,
+                'place' => $this->editPlace,
+                'entry_details' => $this->editEntryDetailsRow,
+            ];
+
+            $updatedEntry = $entryService->updateEntry(
+                $this->editingEntryId,
+                $data,
+                auth()->id() ?? 1,
+                request()->ip()
+            );
+
+            $this->editEntryModal = false;
+            $entryName = $updatedEntry->entry_name;
+            $this->reset(['editingEntryId', 'editEntryName', 'editOwner', 'editPlace', 'editEntryDetailsRow']);
+
+            $this->toast()
+                ->success('Entry Updated', 'The entry "' . $entryName . '" and its rooster details have been updated successfully.')
+                ->send();
+
+            // $this->refreshRegisteredEntries();
+        } catch (\Exception $e) {
+            $this->toast()
+                ->error('Error', 'An error occurred while updating the entry: ' . $e->getMessage())
+                ->send();
+        }
+    }
+
+    public function updateEntryAction(EntryService $entryService)
+    {
+        $this->updateEntry($entryService);
+    }
+
+    public function viewLogs($entryId)
+    {
+        $entry = Entry::with(['adjustmentLogs.user'])->find($entryId);
+        if (!$entry) {
+            $this->toast()->error('Error', 'Entry not found.')->send();
+            return;
+        }
+
+        $this->selectedEntryNameForLogs = $entry->entry_name;
+        $this->selectedEntryLogs = $entry->adjustmentLogs;
+        $this->showLogsModal = true;
     }
 
     public function with(): array
@@ -181,7 +309,7 @@ new class extends Component
             ],
             'rows' => Entry::query()
                 ->when($this->search, function (Builder $query) {
-                    return $query->where('entry_name', 'like', "%{$this->search}%");
+                    return $query->where('entry_name', 'like', "%{$this->search}%")->orWhere('owner', 'like', "%{$this->search}%");
                 })
                 ->when($this->dates, function (Builder $query) {
                     if (is_array($this->dates) && count($this->dates) === 2 && !empty($this->dates[0]) && !empty($this->dates[1])) {
@@ -241,11 +369,18 @@ new class extends Component
                     </x-ts-card>
                 </div>
                 <div class="col-span-2">
-                        <x-ts-card header="Registered Entries">
-                        <x-ts-table :headers="$registeredEntriesHeader" :rows="$registeredEntryRow" striped loading expandable>
+                        <x-ts-card header="Registered Entries" loading>
+                        <x-ts-table 
+                        :headers="$registeredEntriesHeader" 
+                        :rows="$this->registeredEntryRow" striped expandable 
+                            {{-- :filter="['search' => '']" --}}
+                            filter
+                            paginate
+                            >
                             @interact('column_action', $row)
                                 <x-ts-dropdown icon="ellipsis-vertical" static lg>
-                                        <x-ts-dropdown.items text="Edit" icon="pencil-square" />
+                                        <x-ts-dropdown.items text="Edit" icon="pencil-square" wire:click="openEditModal({{ $row->id }})" />
+                                        <x-ts-dropdown.items text="Adjustment Logs" icon="clock" wire:click="viewLogs({{ $row->id }})" />
                                         <x-ts-dropdown.items text="Delete" icon="x-mark" />
                                 </x-ts-dropdown>
                             @endinteract
@@ -275,6 +410,91 @@ new class extends Component
                 </div>
         </div>
     </div>
+
+    <!-- Edit Entry Modal -->
+    <x-ts-modal wire="editEntryModal" title="Edit Entry & Rooster Details" size="4xl" center z-index="z-50">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <x-ts-card header="Rooster Details">
+                <div class="overflow-x-auto max-h-72 overflow-y-auto">
+                    <table class="w-full text-xs text-left border border-gray-200 dark:border-gray-700 rounded-lg">
+                        <thead class="bg-gray-50 dark:bg-gray-800 text-gray-700 dark:text-gray-300 uppercase font-semibold sticky top-0">
+                            <tr>
+                                <th class="p-2 border-b border-gray-200 dark:border-gray-700 w-16">No.</th>
+                                <th class="p-2 border-b border-gray-200 dark:border-gray-700">Weight</th>
+                                <th class="p-2 border-b border-gray-200 dark:border-gray-700">Wing Band</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                            @foreach($editEntryDetailsRow as $index => $row)
+                                <tr class="hover:bg-gray-50/50 dark:hover:bg-gray-800/50">
+                                    <td class="p-2 font-bold text-gray-500 text-sm">
+                                        #{{ $row['entry_no'] ?? ($index + 1) }}
+                                    </td>
+                                    <td class="p-1">
+                                        <x-ts-input wire:model="editEntryDetailsRow.{{ $index }}.weight" placeholder="Weight" />
+                                    </td>
+                                    <td class="p-1">
+                                        <x-ts-input wire:model="editEntryDetailsRow.{{ $index }}.wing_band" placeholder="Wing band" />
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </x-ts-card>
+            <x-ts-card header="Entry Information">
+                <div class="space-y-3">
+                    <x-ts-input label="Entry Name *" wire:model="editEntryName" placeholder="Enter entry name" />
+                    <x-ts-input label="Owner *" wire:model="editOwner" placeholder="Enter owner name" />
+                    <x-ts-input label="Place *" wire:model="editPlace" placeholder="Enter place / address" />
+                </div>
+            </x-ts-card>
+        </div>
+        <x-slot:footer>
+            <div class="flex justify-end gap-3">
+                <x-ts-button flat sm wire:click="$toggle('editEntryModal')">CANCEL</x-ts-button>
+                <x-ts-button sm wire:click="updateEntry" loading="updateEntry">SAVE CHANGES</x-ts-button>
+            </div>
+        </x-slot:footer>
+    </x-ts-modal>
+
+    <!-- Adjustment Logs Modal -->
+    <x-ts-modal wire="showLogsModal" :title="'Adjustment Logs: ' . ($selectedEntryNameForLogs ?? '')" size="3xl" center z-index="z-50">
+        <div class="space-y-4 max-h-96 overflow-y-auto pr-1">
+            @forelse($selectedEntryLogs as $log)
+                <div class="p-3 bg-gray-50 rounded-lg border border-gray-200 text-xs">
+                    <div class="flex items-center justify-between border-b pb-2 mb-2">
+                        <div class="font-semibold text-gray-700">
+                            Adjusted by: <span class="text-blue-600 font-bold">{{ $log->user?->name ?? 'System' }}</span>
+                        </div>
+                        <div class="text-gray-500">
+                            {{ \Carbon\Carbon::parse($log->created_at)->format('M d, Y h:i A') }}
+                        </div>
+                    </div>
+                    @if($log->description)
+                        <div class="text-gray-800 whitespace-pre-line font-mono bg-white p-2 rounded border border-gray-100 mb-2">
+                            {{ $log->description }}
+                        </div>
+                    @endif
+                    @if($log->field_name)
+                        <div class="text-gray-500 text-[11px]">
+                            Fields modified: <span class="font-medium text-gray-600">{{ $log->field_name }}</span>
+                        </div>
+                    @endif
+                </div>
+            @empty
+                <div class="text-center py-6 text-gray-500 text-sm">
+                    No adjustment logs found for this entry.
+                </div>
+            @endforelse
+        </div>
+        <x-slot:footer>
+            <div class="flex justify-end">
+                <x-ts-button flat sm wire:click="$toggle('showLogsModal')">CLOSE</x-ts-button>
+            </div>
+        </x-slot:footer>
+    </x-ts-modal>
+
     <x-ts-slide wire="viewSlide">
        <div class="grid gap-3">
             <x-ts-stats title="Type" :number="$derbyType" />
