@@ -342,9 +342,7 @@ new class extends Component
             'matches.scheduleDetails',
         ])->find($this->derby_id);
 
-        if (! $derby) {
-            return [];
-        }
+
 
         return $derby->matches->map(function ($match) {
             $left  = $match->matchDetails->firstWhere('position', 'LEFT');
@@ -384,7 +382,7 @@ new class extends Component
                 'wing_band_2'   => $rightEntryDtl?->wing_band ?? '-',
                 'time'          => $matchSchedule?->start_time,
                 'fight_number'  => $matchSchedule?->fight_number,
-                'highlight'     => $matchSchedule?->highlight,
+                'highlight'     => $matchSchedule?->fight_number ? 'green' : null,
             ];
         })
         ->filter()
@@ -459,7 +457,7 @@ new class extends Component
     #[Computed]
     public function targetFightDetail()
     {
-        if (! $this->showSwapModal || ! $this->targetFightNumber || ! $this->sched_id) {
+        if (!$this->showSwapModal || ! $this->targetFightNumber || ! $this->sched_id) {
             return null;
         }
 
