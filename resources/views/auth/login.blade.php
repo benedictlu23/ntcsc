@@ -1,8 +1,8 @@
 <x-ts-banner rotate text="New Tagum City Sports Center, Inc"  />
 
 <x-guest-layout>
-    <div class="my-6 flex items-center justify-center">
-        <img src="{{ asset('/assets/images/logo.png') }}" width="250" height="250" />
+    <div class="my-4 sm:my-6 flex items-center justify-center">
+        <img src="{{ asset('/assets/images/logo.png') }}" alt="Logo" class="w-36 sm:w-48 h-auto object-contain drop-shadow-sm" />
     </div>
 
     <form method="POST" action="{{ route('login') }}">

@@ -326,7 +326,7 @@ new class extends Component
 
 <div>
     <div class="w-full mb-6">
-        <div class="grid grid-cols-2 gap-3 mb-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
             <x-ts-select.styled
                 :request="route('api.active.derby')"
                 wire:model.live="derbyId"
@@ -335,79 +335,108 @@ new class extends Component
                     'default' => 'Select Derby',
                     'empty'   => 'No derby  found',
                 ]"  />
-                <x-ts-input wire:model="description" readonly>
-                    <x-slot:suffix button>
-                        <x-ts-button text="More details" sm wire:click="$toggle('viewSlide')" :disabled="!$derbyId"/>
-                    </x-slot:suffix>
-                </x-ts-input>
+            <x-ts-input wire:model="description" readonly>
+                <x-slot:suffix button>
+                    <x-ts-button text="More details" sm wire:click="$toggle('viewSlide')" :disabled="!$derbyId"/>
+                </x-slot:suffix>
+            </x-ts-input>
         </div>
-        <div class="grid grid-cols-2 gap-3">
-                <div class="col-span-2 w-full">
-                    <x-ts-card>
-                        <div class="grid grid-cols-2 gap-3">
-                            <x-ts-card>
-                                <x-ts-table :headers="$entryDetailsHeader" :rows="$entryDetailsRow" striped loading>
+
+        <div class="space-y-4">
+            <div class="w-full">
+                <x-ts-card>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <x-ts-card header="Rooster Entry Details">
+                            <div class="table-responsive-wrapper max-h-80 overflow-y-auto custom-scrollbar">
+                                <x-ts-table :headers="$entryDetailsHeader" :rows="$entryDetailsRow" striped loading compact>
+                                    @interact('column_entry_no', $row)
+                                        <span class="font-bold text-gray-500 text-xs sm:text-sm">#{{ $row['entry_no'] }}</span>
+                                    @endinteract
                                     @interact('column_weight', $row)
-                                        <x-ts-input wire:model="entryDetailsRow.{{ $loop->index }}.weight" placeholder="Enter weight" />
+                                        <x-ts-input wire:model="entryDetailsRow.{{ $loop->index }}.weight" placeholder="Enter weight" sm />
                                     @endinteract
                                     @interact('column_wing_band', $row)
-                                        <x-ts-input wire:model="entryDetailsRow.{{ $loop->index }}.wing_band" placeholder="Enter wing band" />
+                                        <x-ts-input wire:model="entryDetailsRow.{{ $loop->index }}.wing_band" placeholder="Enter wing band" sm />
                                     @endinteract
                                 </x-ts-table>
-                            </x-ts-card>
-                            <x-ts-card>
-                                <x-ts-input label="Entry Name" wire:model="entryName" />
-                                <x-ts-input label="Owner" wire:model="owner" />
-                                <x-ts-input label="Place" wire:model="place" />
-                                <div class="flex justify-end mt-3">
-                                    <x-ts-button wire:click="createEntryAction" loading="createEntryAction">
+                            </div>
+                        </x-ts-card>
+                        <x-ts-card header="Entry Information">
+                            <div class="space-y-3">
+                                <x-ts-input label="Entry Name *" wire:model="entryName" placeholder="Enter entry name" />
+                                <x-ts-input label="Owner *" wire:model="owner" placeholder="Enter owner name" />
+                                <x-ts-input label="Place *" wire:model="place" placeholder="Enter place / address" />
+                                <div class="flex justify-end pt-2">
+                                    <x-ts-button wire:click="createEntryAction" loading="createEntryAction" class="w-full sm:w-auto">
                                         @lang('Save Entry')
                                     </x-ts-button>
                                 </div>
-                            </x-ts-card>
-                        </div>
-                    </x-ts-card>
-                </div>
-                <div class="col-span-2">
-                        <x-ts-card header="Registered Entries" loading>
+                            </div>
+                        </x-ts-card>
+                    </div>
+                </x-ts-card>
+            </div>
+
+            <div class="w-full">
+                <x-ts-card header="Registered Entries" loading>
+                    <div class="table-responsive-wrapper">
                         <x-ts-table 
-                        :headers="$registeredEntriesHeader" 
-                        :rows="$this->registeredEntryRow" striped expandable 
-                            {{-- :filter="['search' => '']" --}}
+                            :headers="$registeredEntriesHeader" 
+                            :rows="$this->registeredEntryRow" 
+                            striped 
+                            expandable 
                             filter
                             paginate
-                            >
+                        >
+                            @interact('column_entry_name', $row)
+                                <span class="font-semibold text-gray-900 dark:text-gray-100 text-xs sm:text-sm whitespace-nowrap">
+                                    {{ $row->entry_name }}
+                                </span>
+                            @endinteract
+                            @interact('column_owner', $row)
+                                <span class="text-xs sm:text-sm text-gray-600 dark:text-gray-300 whitespace-nowrap">
+                                    {{ $row->owner }}
+                                </span>
+                            @endinteract
+                            @interact('column_place', $row)
+                                <span class="text-xs sm:text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                                    {{ $row->place }}
+                                </span>
+                            @endinteract
                             @interact('column_action', $row)
-                                <x-ts-dropdown icon="ellipsis-vertical" static lg>
-                                        <x-ts-dropdown.items text="Edit" icon="pencil-square" wire:click="openEditModal({{ $row->id }})" />
-                                        <x-ts-dropdown.items text="Adjustment Logs" icon="clock" wire:click="viewLogs({{ $row->id }})" />
-                                        <x-ts-dropdown.items text="Delete" icon="x-mark" />
+                                <x-ts-dropdown icon="ellipsis-vertical" static sm>
+                                    <x-ts-dropdown.items text="Edit" icon="pencil-square" wire:click="openEditModal({{ $row->id }})" />
+                                    <x-ts-dropdown.items text="Adjustment Logs" icon="clock" wire:click="viewLogs({{ $row->id }})" />
+                                    <x-ts-dropdown.items text="Delete" icon="x-mark" color="rose" />
                                 </x-ts-dropdown>
                             @endinteract
                             @interact('sub_table', $row)
-                                    <div class="p-4 bg-blue-50/50 rounded-lg border border-blue-100">
-                                    <h4 class="text-xs font-bold mb-3 uppercase text-blue-800">Entry Details</h4>
-                                    <table class="w-full text-xs">
-                                        <thead>
-                                            <tr class="text-gray-600 border-b border-blue-200">
-                                                <th class="p-2 text-left">WEIGHT</th>
-                                                <th class="p-2 text-left">WING BAND</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            @foreach($row->entryDetails as $detail)
-                                                <tr class="border-b border-blue-100 last:border-0">
-                                                    <td class="p-2 text-lg">{{ $detail->weight }}</td>
-                                                    <td class="p-2 text-lg">{{ $detail->wing_band }}</td>
+                                <div class="p-3 sm:p-4 bg-blue-50/70 dark:bg-blue-950/30 rounded-xl border border-blue-100 dark:border-blue-900/50">
+                                    <h4 class="text-xs font-bold mb-2 uppercase tracking-wider text-blue-800 dark:text-blue-300">Rooster Details</h4>
+                                    <div class="overflow-x-auto">
+                                        <table class="w-full text-xs sm:text-sm">
+                                            <thead>
+                                                <tr class="text-gray-500 dark:text-gray-400 border-b border-blue-200 dark:border-blue-800 text-[11px] uppercase">
+                                                    <th class="p-2 text-left font-semibold">Weight</th>
+                                                    <th class="p-2 text-left font-semibold">Wing Band</th>
                                                 </tr>
-                                            @endforeach
-                                        </tbody>
-                                    </table>
+                                            </thead>
+                                            <tbody class="divide-y divide-blue-100 dark:divide-blue-900/40">
+                                                @foreach($row->entryDetails as $detail)
+                                                    <tr>
+                                                        <td class="p-2 font-medium text-gray-800 dark:text-gray-200">{{ $detail->weight }}</td>
+                                                        <td class="p-2 font-medium text-gray-800 dark:text-gray-200">{{ $detail->wing_band }}</td>
+                                                    </tr>
+                                                @endforeach
+                                            </tbody>
+                                        </table>
+                                    </div>
                                 </div>
                             @endinteract
                         </x-ts-table>
-                        </x-ts-card>
-                </div>
+                    </div>
+                </x-ts-card>
+            </div>
         </div>
     </div>
 
@@ -415,9 +444,9 @@ new class extends Component
     <x-ts-modal wire="editEntryModal" title="Edit Entry & Rooster Details" size="4xl" center z-index="z-50">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <x-ts-card header="Rooster Details">
-                <div class="overflow-x-auto max-h-72 overflow-y-auto">
+                <div class="overflow-x-auto max-h-72 overflow-y-auto custom-scrollbar">
                     <table class="w-full text-xs text-left border border-gray-200 dark:border-gray-700 rounded-lg">
-                        <thead class="bg-gray-50 dark:bg-gray-800 text-gray-700 dark:text-gray-300 uppercase font-semibold sticky top-0">
+                        <thead class="bg-gray-50 dark:bg-gray-800 text-gray-700 dark:text-gray-300 uppercase font-semibold sticky top-0 z-10">
                             <tr>
                                 <th class="p-2 border-b border-gray-200 dark:border-gray-700 w-16">No.</th>
                                 <th class="p-2 border-b border-gray-200 dark:border-gray-700">Weight</th>
@@ -427,14 +456,14 @@ new class extends Component
                         <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                             @foreach($editEntryDetailsRow as $index => $row)
                                 <tr class="hover:bg-gray-50/50 dark:hover:bg-gray-800/50">
-                                    <td class="p-2 font-bold text-gray-500 text-sm">
+                                    <td class="p-2 font-bold text-gray-500 text-xs sm:text-sm">
                                         #{{ $row['entry_no'] ?? ($index + 1) }}
                                     </td>
                                     <td class="p-1">
-                                        <x-ts-input wire:model="editEntryDetailsRow.{{ $index }}.weight" placeholder="Weight" />
+                                        <x-ts-input wire:model="editEntryDetailsRow.{{ $index }}.weight" placeholder="Weight" sm />
                                     </td>
                                     <td class="p-1">
-                                        <x-ts-input wire:model="editEntryDetailsRow.{{ $index }}.wing_band" placeholder="Wing band" />
+                                        <x-ts-input wire:model="editEntryDetailsRow.{{ $index }}.wing_band" placeholder="Wing band" sm />
                                     </td>
                                 </tr>
                             @endforeach
@@ -451,46 +480,46 @@ new class extends Component
             </x-ts-card>
         </div>
         <x-slot:footer>
-            <div class="flex justify-end gap-3">
-                <x-ts-button flat sm wire:click="$toggle('editEntryModal')">CANCEL</x-ts-button>
-                <x-ts-button sm wire:click="updateEntry" loading="updateEntry">SAVE CHANGES</x-ts-button>
+            <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 sm:gap-3 w-full sm:w-auto">
+                <x-ts-button flat sm wire:click="$toggle('editEntryModal')" class="w-full sm:w-auto">CANCEL</x-ts-button>
+                <x-ts-button sm wire:click="updateEntry" loading="updateEntry" class="w-full sm:w-auto">SAVE CHANGES</x-ts-button>
             </div>
         </x-slot:footer>
     </x-ts-modal>
 
     <!-- Adjustment Logs Modal -->
     <x-ts-modal wire="showLogsModal" :title="'Adjustment Logs: ' . ($selectedEntryNameForLogs ?? '')" size="3xl" center z-index="z-50">
-        <div class="space-y-4 max-h-96 overflow-y-auto pr-1">
+        <div class="space-y-3 max-h-96 overflow-y-auto pr-1 custom-scrollbar">
             @forelse($selectedEntryLogs as $log)
-                <div class="p-3 bg-gray-50 rounded-lg border border-gray-200 text-xs">
-                    <div class="flex items-center justify-between border-b pb-2 mb-2">
-                        <div class="font-semibold text-gray-700">
-                            Adjusted by: <span class="text-blue-600 font-bold">{{ $log->user?->name ?? 'System' }}</span>
+                <div class="p-3 bg-gray-50 dark:bg-gray-800/60 rounded-xl border border-gray-200 dark:border-gray-700 text-xs">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-gray-200 dark:border-gray-700 pb-2 mb-2 gap-1">
+                        <div class="font-semibold text-gray-700 dark:text-gray-200">
+                            Adjusted by: <span class="text-blue-600 dark:text-blue-400 font-bold">{{ $log->user?->name ?? 'System' }}</span>
                         </div>
-                        <div class="text-gray-500">
+                        <div class="text-gray-500 dark:text-gray-400 text-[11px]">
                             {{ \Carbon\Carbon::parse($log->created_at)->format('M d, Y h:i A') }}
                         </div>
                     </div>
                     @if($log->description)
-                        <div class="text-gray-800 whitespace-pre-line font-mono bg-white p-2 rounded border border-gray-100 mb-2">
+                        <div class="text-gray-800 dark:text-gray-200 whitespace-pre-line font-mono bg-white dark:bg-gray-900 p-2.5 rounded-lg border border-gray-100 dark:border-gray-800 mb-2 text-xs">
                             {{ $log->description }}
                         </div>
                     @endif
                     @if($log->field_name)
-                        <div class="text-gray-500 text-[11px]">
-                            Fields modified: <span class="font-medium text-gray-600">{{ $log->field_name }}</span>
+                        <div class="text-gray-500 dark:text-gray-400 text-[11px]">
+                            Fields modified: <span class="font-medium text-gray-700 dark:text-gray-300">{{ $log->field_name }}</span>
                         </div>
                     @endif
                 </div>
             @empty
-                <div class="text-center py-6 text-gray-500 text-sm">
+                <div class="text-center py-6 text-gray-500 dark:text-gray-400 text-sm">
                     No adjustment logs found for this entry.
                 </div>
             @endforelse
         </div>
         <x-slot:footer>
-            <div class="flex justify-end">
-                <x-ts-button flat sm wire:click="$toggle('showLogsModal')">CLOSE</x-ts-button>
+            <div class="flex justify-end w-full sm:w-auto">
+                <x-ts-button flat sm wire:click="$toggle('showLogsModal')" class="w-full sm:w-auto">CLOSE</x-ts-button>
             </div>
         </x-slot:footer>
     </x-ts-modal>

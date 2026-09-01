@@ -23,9 +23,11 @@
             </div>
         </form>
         <x-slot:footer>
-            <x-ts-button type="submit" form="user-update-{{ $user?->id }}" loading="save">
-                @lang('Save')
-            </x-ts-button>
+            <div class="flex justify-end w-full sm:w-auto">
+                <x-ts-button type="submit" form="user-update-{{ $user?->id }}" loading="save" class="w-full sm:w-auto">
+                    @lang('Save')
+                </x-ts-button>
+            </div>
         </x-slot:footer>
     </x-ts-modal>
 </div>

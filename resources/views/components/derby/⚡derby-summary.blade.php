@@ -207,38 +207,44 @@ new class extends Component
             <x-slot:right>
                 <x-icon-calendar-clock class="w-5 h-5" />
             </x-slot:right>
-            <x-ts-table :headers="$activeDerbyHeaders" :rows="$this->activeDerby"  striped highlight loading>
-                @interact('column_schedule',$row)
-                    {{Carbon::parse($row->schedule)->format('M. d, Y');}}
-                @endinteract
-                @interact('column_remaining',$row)
-                    @php
-                        $startDate = Carbon::parse($row->schedule)->startOfDay();
-                        $now = Carbon::now()->startOfDay();
-                        $daysLeft = $now->diffInDays($startDate);
-                    @endphp
-                    <x-ts-badge text="{{$daysLeft}} Days left" outline />
-                @endinteract
-                @interact('column_type',$row)
-                    {{ $row->type->value }}
-                @endinteract
-                @interact('column_action',$row)
-                    <x-ts-dropdown icon="ellipsis-vertical" static lg>
-                        <a>
+            <div class="table-responsive-wrapper">
+                <x-ts-table :headers="$activeDerbyHeaders" :rows="$this->activeDerby" striped highlight loading>
+                    @interact('column_schedule',$row)
+                        <span class="whitespace-nowrap font-medium text-xs sm:text-sm">
+                            {{ Carbon::parse($row->schedule)->format('M. d, Y') }}
+                        </span>
+                    @endinteract
+                    @interact('column_remaining',$row)
+                        @php
+                            $startDate = Carbon::parse($row->schedule)->startOfDay();
+                            $now = Carbon::now()->startOfDay();
+                            $daysLeft = $now->diffInDays($startDate);
+                        @endphp
+                        <span class="whitespace-nowrap inline-block">
+                            <x-ts-badge text="{{$daysLeft}} Days left" outline />
+                        </span>
+                    @endinteract
+                    @interact('column_type',$row)
+                        <span class="whitespace-nowrap">
+                            {{ $row->type->value }}
+                        </span>
+                    @endinteract
+                    @interact('column_action',$row)
+                        <x-ts-dropdown icon="ellipsis-vertical" static sm>
                             <x-ts-dropdown.items text="View" separator icon="eye" />
                             <x-ts-dropdown.items text="Close Derby" separator icon="check" wire:click="closeDerbyAction({{$row->id}})"/>
                             <x-ts-dropdown.items text="Cancel" color="rose" separator icon="x-mark" />
-                        </a>
-                    </x-ts-dropdown>
-                @endinteract
-            </x-ts-table>
-
+                        </x-ts-dropdown>
+                    @endinteract
+                </x-ts-table>
+            </div>
         </x-ts-tab.items>
         <x-ts-tab.items tab="All Derby">
             <x-slot:right>
                 <x-icon-calendars class="w-5 h-5" />
             </x-slot:right>
-            <div class="lg:flex gap-3 grid grid-cols-3 justify-end">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-end gap-3 mb-4 w-full">
+                <div class="w-full sm:w-48">
                     <x-ts-select.native wire:model.live="status"
                             placeholder="All Statuses"
                             :options="[
@@ -247,12 +253,15 @@ new class extends Component
                             ['name' => 'CLOSED', 'id' => 'CLOSED'],
                             ['name' => 'CANCELLED', 'id' => 'CANCELLED'],
                     ]" select="label:name|value:id" />
+                </div>
+                <div class="w-full sm:w-64">
                     <x-ts-date wire:model.live="dates" range placeholder="Date range" />
                 </div>
-            <div>
-                <x-ts-table :$headers :$rows :$sort paginate persistent filter loading striped >
+            </div>
+            <div class="table-responsive-wrapper">
+                <x-ts-table :$headers :$rows :$sort paginate persistent filter loading striped>
                     @interact('column_status', $row)
-                        <div class="flex items-center gap-2">
+                        <div class="flex items-center gap-2 whitespace-nowrap">
                             @if($row->status == 'OPEN')
                                 <x-ts-badge text="OPEN" color="cyan" />
                             @elseif($row->status == 'CLOSED')
@@ -263,26 +272,24 @@ new class extends Component
                         </div>
                     @endinteract
                     @interact('column_schedule', $row)
-                        <div class="flex items-center gap-2">
+                        <div class="flex items-center gap-2 whitespace-nowrap font-medium text-xs sm:text-sm">
                             {{ \Carbon\Carbon::parse($row->schedule)->format('F j, Y') }}
                         </div>
                     @endinteract
                     @interact('column_type_id', $row)
-                        <div class="flex items-center gap-2">
+                        <div class="flex items-center gap-2 whitespace-nowrap">
                             {{ $row->type ? $row->type->value : 'N/A' }}
                         </div>
                     @endinteract
                     @interact('column_created_by', $row)
-                        <div class="flex items-center gap-2">
+                        <div class="flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm">
                             {{ $row->preparedBy ? $row->preparedBy->name : 'N/A' }}
                         </div>
                     @endinteract
                     @interact('column_action', $row)
-                        <x-ts-dropdown icon="ellipsis-vertical" static lg>
-                            <a>
-                                <x-ts-dropdown.items text="Close Derby" separator icon="check" wire:click="closeDerbyAction({{$row->id}})"/>
-                                <x-ts-dropdown.items text="Cancel" color="rose" separator icon="x-mark" />
-                            </a>
+                        <x-ts-dropdown icon="ellipsis-vertical" static sm>
+                            <x-ts-dropdown.items text="Close Derby" separator icon="check" wire:click="closeDerbyAction({{$row->id}})"/>
+                            <x-ts-dropdown.items text="Cancel" color="rose" separator icon="x-mark" />
                         </x-ts-dropdown>
                     @endinteract
                 </x-ts-table>
@@ -291,10 +298,10 @@ new class extends Component
         
         <x-ts-slide id="title-slide" wire="viewSlide" size="7xl">
             <x-slot:title>
-                <span class="text-4xl">{{ $eventName }}</span>
+                <span class="text-2xl sm:text-4xl font-bold">{{ $eventName }}</span>
             </x-slot:title>
-             <x-ts-card>
-                <div class="grid grid-cols-4 w-full h-full mb-4">
+            <x-ts-card>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 w-full mb-4">
                     <div class="grid gap-3 p-2">
                         <x-ts-input wire:model="reference" label="REFERENCE" readonly/>
                         <x-ts-input wire:model="customer" label="CUSTOMER" readonly/>
@@ -306,7 +313,6 @@ new class extends Component
                     <div class="grid gap-3 p-2">
                         <x-ts-input wire:model="endDate" label="END DATE" readonly/>
                         <x-ts-input wire:model="departureTime" label="CUSTOMER" readonly/>
-                        
                     </div>
                     <div class="grid gap-3 p-2">
                         <x-ts-input wire:model="address" label="ADDRESS" readonly/>
@@ -317,11 +323,11 @@ new class extends Component
         </x-ts-slide>
     </x-ts-tab>
 
-    <x-ts-modal wire="derbyFormModal" title="Create Derby" lg center z-index="z-5">
-        <div class="grid gap-3">
+    <x-ts-modal wire="derbyFormModal" title="Create Derby" lg center z-index="z-50">
+        <div class="grid grid-cols-1 gap-3 sm:gap-4">
             <x-ts-input label="Derby Title *" wire:model="derbyTitle"/>
             <x-ts-date label="Schedule *" format="DD [of] MMMM [of] YYYY" wire:model="schedule"/>
-            <div class="grid gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <x-ts-number label="Max Entries *" wire:model="maxEntries"/>
                 <x-ts-select.styled
                     :request="route('api.active.derby-types', ['screen_id' => 1])"
@@ -336,9 +342,9 @@ new class extends Component
             <x-ts-textarea label="Description" wire:model="description" count resize maxlength="100"/>
         </div>
         <x-slot:footer>
-            <div class="flex justify-end gap-3">
-                <x-ts-button flat sm wire:click="$toggle('derbyFormModal')">CANCEL</x-ts-button>
-                <x-ts-button sm wire:click="createDerbyAction" loading="createDerbyAction">CREATE</x-ts-button>
+            <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 sm:gap-3 w-full sm:w-auto">
+                <x-ts-button flat sm wire:click="$toggle('derbyFormModal')" class="w-full sm:w-auto">CANCEL</x-ts-button>
+                <x-ts-button sm wire:click="createDerbyAction" loading="createDerbyAction" class="w-full sm:w-auto">CREATE</x-ts-button>
             </div>
         </x-slot:footer>
     </x-ts-modal>

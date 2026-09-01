@@ -1,7 +1,7 @@
 <div @updated="$dispatch('name-updated', { name: $event.detail.name })">
     <x-ts-card :header="__('Edit Your Profile')">
         <form id="update-profile" wire:submit="save">
-            <div class="space-y-6">
+            <div class="space-y-4 sm:space-y-6">
                 <div>
                     <x-ts-input label="{{ __('Name') }} *" wire:model="user.name" required />
                 </div>
@@ -20,15 +20,10 @@
                     <x-ts-password :label="__('Confirm password')" wire:model="password_confirmation" rules />
                 </div>
             </div>
-            <x-slot:footer>
-                <x-ts-button type="submit">
-                    @lang('Save')
-                </x-ts-button>
-            </x-slot:footer>
         </form>
         <x-slot:footer>
-            <div class="flex justify-end">
-                <x-ts-button type="submit" form="update-profile">
+            <div class="flex justify-end w-full sm:w-auto">
+                <x-ts-button type="submit" form="update-profile" class="w-full sm:w-auto">
                     @lang('Save')
                 </x-ts-button>
             </div>

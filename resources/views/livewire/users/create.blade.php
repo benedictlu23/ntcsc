@@ -25,9 +25,11 @@
             </div>
         </form>
         <x-slot:footer>
-            <x-ts-button type="submit" form="user-create">
-                @lang('Save') 
-            </x-ts-button>
+            <div class="flex justify-end w-full sm:w-auto">
+                <x-ts-button type="submit" form="user-create" class="w-full sm:w-auto">
+                    @lang('Save') 
+                </x-ts-button>
+            </div>
         </x-slot:footer>
     </x-ts-modal>
 </div>

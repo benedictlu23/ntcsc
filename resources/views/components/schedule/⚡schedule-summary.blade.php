@@ -124,20 +124,21 @@ new class extends Component
 ?>
 
 <div>
-    <div class="gap-3 grid grid-cols-3 mb-3">
+    <div class="w-full sm:max-w-md mb-4">
         <x-ts-select.styled
-                :request="route('api.active.derby')"
-                wire:model.live="derbyId"
-                select="label:title|value:id|description:description"
-                :placeholders="[
-                    'default' => 'Select Derby',
-                    'empty'   => 'No derby  found',
-                ]"  />
+            :request="route('api.active.derby')"
+            wire:model.live="derbyId"
+            select="label:title|value:id|description:description"
+            :placeholders="[
+                'default' => 'Select Derby',
+                'empty'   => 'No derby  found',
+            ]"  />
     </div>
     <x-ts-card>
-        <x-ts-table :$headers :$rows :$sort paginate loading striped paginate compact :filter="['quantity' => 'quantity']">
+        <div class="table-responsive-wrapper">
+            <x-ts-table :$headers :$rows :$sort paginate loading striped paginate compact :filter="['quantity' => 'quantity']">
                 @interact('column_status', $row)
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2 whitespace-nowrap">
                         @if($row->status == 'OPEN')
                             <x-ts-badge text="OPEN" color="cyan" />
                         @elseif($row->status == 'CLOSED')
@@ -147,67 +148,69 @@ new class extends Component
                         @endif
                     </div>
                 @endinteract
+                @interact('column_reference', $row)
+                    <span class="font-bold text-gray-700 dark:text-gray-300 text-xs sm:text-sm whitespace-nowrap">{{ $row->reference }}</span>
+                @endinteract
                 @interact('column_derby_id', $row)
-                    {{$row->derby->title}}
+                    <span class="font-medium text-xs sm:text-sm whitespace-nowrap">{{ $row->derby?->title ?? 'N/A' }}</span>
                 @endinteract
                 @interact('column_schedule_date', $row)
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm font-medium">
                         {{ \Carbon\Carbon::parse($row->schedule_date)->format('M. d, Y') }}
                     </div>
                 @endinteract
                 @interact('column_schedule_time', $row)
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm">
                         {{ \Carbon\Carbon::parse($row->schedule_time)->format('h:i A') }}
                     </div>
                 @endinteract
-                @interact('column_type_id', $row)
-                    <div class="flex items-center gap-2">
-                        {{ $row->type ? $row->type->value : 'N/A' }}
-                    </div>
+                @interact('column_game_per_hour', $row)
+                    <span class="whitespace-nowrap text-xs sm:text-sm font-semibold">{{ $row->game_per_hour }}</span>
                 @endinteract
-                @interact('column_created_by', $row)
-                    <div class="flex items-center gap-2">
-                        {{ $row->preparedBy ? $row->preparedBy->name : 'N/A' }}
-                    </div>
+                @interact('column_min_interval', $row)
+                    <span class="whitespace-nowrap text-xs sm:text-sm font-semibold">{{ $row->min_interval }}</span>
                 @endinteract
                 @interact('column_action', $row)
-                 @if($row->status == 'OPEN')
-                    <x-ts-dropdown icon="ellipsis-vertical" static lg>
-                        <a href="{{ route('schedule-entries', ['id' => $row->id]) }}">
-                            <x-ts-dropdown.items text="View schedule entries" separator icon="eye"/>
-                        </a>
-                        <x-ts-dropdown.items x-on:click="show = !show" text="Cancel" color="rose" separator icon="x-mark" wire:click="cancelScheduleAction({{$row->id}})"/>
-                    </x-ts-dropdown>
-                 @endif
-            @endinteract
-        </x-ts-table>
+                    @if($row->status == 'OPEN')
+                        <x-ts-dropdown icon="ellipsis-vertical" static sm>
+                            <a href="{{ route('schedule-entries', ['id' => $row->id]) }}">
+                                <x-ts-dropdown.items text="View schedule entries" separator icon="eye"/>
+                            </a>
+                            <x-ts-dropdown.items x-on:click="show = !show" text="Cancel" color="rose" separator icon="x-mark" wire:click="cancelScheduleAction({{$row->id}})"/>
+                        </x-ts-dropdown>
+                    @endif
+                @endinteract
+            </x-ts-table>
+        </div>
     </x-ts-card>
 
-    <x-ts-modal wire="scheduleFormModal" title="Create Schedule" lg center>
-        <x-ts-card loading>
-            <div class="grid gap-3">
-                <x-ts-select.styled
-                    :request="route('api.active.derby')"
-                    wire:model.live="derbyId"
-                    select="label:title|value:id|description:description"
-                    :placeholders="[
-                        'default' => 'Select Derby',
-                        'empty'   => 'No derby  found',
-                    ]"  />
-                <x-ts-input wire:model="derbyDescription" readonly/>
-            
+    <x-ts-modal wire="scheduleFormModal" title="Create Schedule" lg center z-index="z-50">
+        <div class="grid grid-cols-1 gap-3 sm:gap-4">
+            <x-ts-select.styled
+                :request="route('api.active.derby')"
+                wire:model.live="derbyId"
+                select="label:title|value:id|description:description"
+                :placeholders="[
+                    'default' => 'Select Derby',
+                    'empty'   => 'No derby  found',
+                ]"  />
+            <x-ts-input wire:model="derbyDescription" readonly/>
+        
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <x-ts-date label="Start Date *" format="MMMM, DD , YYYY" wire:model="startDate"/>
                 <x-ts-time label="Time Start *" wire:model="timeStart"/>
-            
+            </div>
+        
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <x-ts-number label="Games Per Hour *" wire:model="gamesPerHr"/>
                 <x-ts-number label="Min Interval *" wire:model="interval"/>
-                <x-ts-textarea label="Remarks" wire:model="remarks" count resize maxlength="100"/>
             </div>
-        </x-ts-card>
+            <x-ts-textarea label="Remarks" wire:model="remarks" count resize maxlength="100"/>
+        </div>
         <x-slot:footer>
-            <div class="flex justify-end gap-3">
-                <x-ts-button flat sm wire:click="$toggle('scheduleFormModal')">CANCEL</x-ts-button>
-                <x-ts-button sm wire:click="createScheduleAction" loading="createScheduleAction">CREATE</x-ts-button>
+            <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 sm:gap-3 w-full sm:w-auto">
+                <x-ts-button flat sm wire:click="$toggle('scheduleFormModal')" class="w-full sm:w-auto">CANCEL</x-ts-button>
+                <x-ts-button sm wire:click="createScheduleAction" loading="createScheduleAction" class="w-full sm:w-auto">CREATE</x-ts-button>
             </div>
         </x-slot:footer>
     </x-ts-modal>

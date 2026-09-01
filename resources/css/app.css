@@ -10,9 +10,9 @@
 @plugin '@tailwindcss/forms';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+  --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
 
-    /* --color-primary-50: #eff6ff;
+  /* --color-primary-50: #eff6ff;
     --color-primary-100: #dbeafe;
     --color-primary-200: #bfdbfe;
     --color-primary-300: #93c5fd;
@@ -24,28 +24,81 @@
     --color-primary-900: #1e3a8a;
     --color-primary-950: #172554; */
 
-    --color-primary-50:  #e6f0fa;
-    --color-primary-100: #cce0f5;
-    --color-primary-200: #99c2eb;
-    --color-primary-300: #66a3e0;
-    --color-primary-400: #3385d6;
-    --color-primary-500: #004080; /* Base Color */
-    --color-primary-600: #003366;
-    --color-primary-700: #00264d;
-    --color-primary-800: #001a33;
-    --color-primary-900: #000d1a;
-    --color-primary-950: #00070d;
+  --color-primary-50: #e6f0fa;
+  --color-primary-100: #cce0f5;
+  --color-primary-200: #99c2eb;
+  --color-primary-300: #66a3e0;
+  --color-primary-400: #3385d6;
+  --color-primary-500: #004080;
+  /* Base Color */
+  --color-primary-600: #003366;
+  --color-primary-700: #00264d;
+  --color-primary-800: #001a33;
+  --color-primary-900: #000d1a;
+  --color-primary-950: #00070d;
 }
 
 
 @layer base {
   html {
-    /* Scale the root font size up (default is 16px / 100%) */
-    font-size: 112.5%; /* Changes base from 16px to 18px */
+    font-size: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (min-width: 1024px) {
+    html {
+      font-size: 128.25%;
+    }
   }
 
   body {
-    /* Or set default Tailwind size explicitly */
-    @apply text-lg;
+    @apply text-base text-gray-900 dark:text-gray-100;
   }
+}
+
+/* Custom Table & Scrollbar Utilities for Clean Mobile Experience */
+.table-responsive-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 0.5rem;
+}
+
+/* Slim touch-friendly scrollbar for tables */
+.table-responsive-wrapper::-webkit-scrollbar,
+.custom-scrollbar::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+
+.table-responsive-wrapper::-webkit-scrollbar-track,
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.04);
+  border-radius: 9999px;
+}
+
+.dark .table-responsive-wrapper::-webkit-scrollbar-track,
+.dark .custom-scrollbar::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.table-responsive-wrapper::-webkit-scrollbar-thumb,
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 9999px;
+}
+
+.dark .table-responsive-wrapper::-webkit-scrollbar-thumb,
+.dark .custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.table-responsive-wrapper::-webkit-scrollbar-thumb:hover,
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.dark .table-responsive-wrapper::-webkit-scrollbar-thumb:hover,
+.dark .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.35);
 }

@@ -286,7 +286,7 @@ new class extends Component
 
 <div>
     <div class="w-full mb-6">
-        <div class="grid grid-cols-2 gap-3 mb-3" wire:key="derby-container">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3" wire:key="derby-container">
             <x-ts-select.styled
                 :request="route('api.active.derby')"
                 wire:model.live="derbyId"
@@ -303,41 +303,68 @@ new class extends Component
         </div>
 
         <x-ts-card loading="derbyId" header="Matched entries">
-            <x-ts-table :headers="$matchedEntriesHeader" :rows="$this->matchedEntries" highlight striped compact paginate paginator="compact">
-                @interact('column_action', $row)
-                    <x-ts-dropdown icon="ellipsis-vertical">
-                        <x-ts-dropdown.items icon="arrow-uturn-down" text="Back to line-up" wire:click="backToLineAction({{ $row['match_id'] }}, {{ $row['match_no'] }})" />
-                        <x-ts-dropdown.items icon="arrows-right-left" text="Swap position" wire:click="swapPositonAction({{ $row['match_id'] }}, {{ $row['match_no'] }})" />
-                    </x-ts-dropdown>
-                @endinteract
+            <div class="table-responsive-wrapper">
+                <x-ts-table :headers="$matchedEntriesHeader" :rows="$this->matchedEntries" highlight striped compact paginate paginator="compact">
+                    @interact('column_match_no', $row)
+                        <span class="font-bold text-gray-700 dark:text-gray-300 whitespace-nowrap text-xs sm:text-sm">#{{ $row['match_no'] }}</span>
+                    @endinteract
+                    @interact('column_entry_1', $row)
+                        <span class="font-medium text-xs sm:text-sm whitespace-nowrap">{{ $row['entry_1'] }}</span>
+                    @endinteract
+                    @interact('column_wing_band_1', $row)
+                        <span class="text-xs sm:text-sm whitespace-nowrap">{{ $row['wing_band_1'] }}</span>
+                    @endinteract
+                    @interact('column_weight_1', $row)
+                        <span class="font-semibold text-xs sm:text-sm whitespace-nowrap">{{ $row['weight_1'] }}</span>
+                    @endinteract
+                    @interact('column_entry_2', $row)
+                        <span class="font-medium text-xs sm:text-sm whitespace-nowrap">{{ $row['entry_2'] }}</span>
+                    @endinteract
+                    @interact('column_wing_band_2', $row)
+                        <span class="text-xs sm:text-sm whitespace-nowrap">{{ $row['wing_band_2'] }}</span>
+                    @endinteract
+                    @interact('column_weight_2', $row)
+                        <span class="font-semibold text-xs sm:text-sm whitespace-nowrap">{{ $row['weight_2'] }}</span>
+                    @endinteract
+                    @interact('column_action', $row)
+                        <x-ts-dropdown icon="ellipsis-vertical" static sm>
+                            <x-ts-dropdown.items icon="arrow-uturn-down" text="Back to line-up" wire:click="backToLineAction({{ $row['match_id'] }}, {{ $row['match_no'] }})" />
+                            <x-ts-dropdown.items icon="arrows-right-left" text="Swap position" wire:click="swapPositonAction({{ $row['match_id'] }}, {{ $row['match_no'] }})" />
+                        </x-ts-dropdown>
+                    @endinteract
 
-                {{-- Highlight the specific weight gap column --}}
-                @interact('column_weight_gap', $row)
-                    @if(is_numeric($row['weight_gap']) && $row['weight_gap'] > 30)
-                        <span class="inline-block w-full font-semibold text-red-700 dark:text-red-300">
-                            {{ $row['weight_gap'] }}
-                        </span>
-                    @else
-                        {{ $row['weight_gap'] }}
-                    @endif
-                @endinteract
-            </x-ts-table>
+                    {{-- Highlight the specific weight gap column --}}
+                    @interact('column_weight_gap', $row)
+                        @if(is_numeric($row['weight_gap']) && $row['weight_gap'] > 30)
+                            <span class="inline-flex items-center justify-center px-2 py-0.5 rounded text-xs font-bold bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300 border border-red-300 dark:border-red-800 whitespace-nowrap">
+                                {{ $row['weight_gap'] }}
+                            </span>
+                        @else
+                            <span class="font-medium text-xs sm:text-sm whitespace-nowrap">{{ $row['weight_gap'] }}</span>
+                        @endif
+                    @endinteract
+                </x-ts-table>
+            </div>
         </x-ts-card>
 
         <div class="mt-4">
             <x-ts-card>
-                <div class="grid grid-cols-3 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
                     <x-ts-button icon="arrow-left"
                         :disabled="$hasLeft"
                         wire:click="leftAction"
                         :color="$hasLeft ? 'gray' : 'primary'"
-                        loading="leftAction">LEFT</x-ts-button>
-                    <x-ts-input readonly label="Selected Entry" wire:model="selectedEntryName" />
+                        loading="leftAction"
+                        class="w-full justify-center">LEFT</x-ts-button>
+                    <div class="w-full">
+                        <x-ts-input readonly label="Selected Entry" wire:model="selectedEntryName" placeholder="No entry selected" />
+                    </div>
                     <x-ts-button icon="arrow-right" position="right"
                         wire:click="rightAction"
                         :disabled="$hasRight"
                         :color="$hasRight ? 'gray' : 'primary'"
-                        loading="rightAction">RIGHT</x-ts-button>
+                        loading="rightAction"
+                        class="w-full justify-center">RIGHT</x-ts-button>
                 </div>
             </x-ts-card>
         </div>
@@ -345,43 +372,53 @@ new class extends Component
         <div class="mt-4">
             <x-ts-card loading="derbyId">
                 <x-slot:header>
-                    <div class="grid grid-cols-2 w-full">
-                        <h3>Available entries</h3>
-                        <x-ts-select.styled
-                            wire:key="select-entries-{{ $derbyId }}"
-                            :request="[
-                                'url' => route('api.derby.entries'),
-                                'params' => ['derby_id' => $derbyId],
-                            ]"
-                            wire:model.live="entryId"
-                            select="label:entry_name|value:id|description:owner"
-                            :placeholders="[
-                                'default' => 'Search entry name (optional)',
-                                'empty'   => 'No data',
-                            ]" />
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 w-full">
+                        <h3 class="font-semibold text-gray-800 dark:text-gray-200">Available entries</h3>
+                        <div class="w-full sm:w-72">
+                            <x-ts-select.styled
+                                wire:key="select-entries-{{ $derbyId }}"
+                                :request="[
+                                    'url' => route('api.derby.entries'),
+                                    'params' => ['derby_id' => $derbyId],
+                                ]"
+                                wire:model.live="entryId"
+                                select="label:entry_name|value:id|description:owner"
+                                :placeholders="[
+                                    'default' => 'Search entry name (optional)',
+                                    'empty'   => 'No data',
+                                ]" />
+                        </div>
                     </div>
                 </x-slot:header>
-                <x-ts-table :headers="$poolEntriesHeader" :rows="$this->availableEntries" striped :$sort paginate compact>
-                    @interact('column_place', $row)
-                        <div class="flex items-center gap-2">
-                            {{ $row->entry?->place }}
-                        </div>
-                    @endinteract
-                    @interact('column_entry_name', $row)
-                        <div class="flex items-center gap-2">
-                            {{ $row->entry?->entry_name }}
-                        </div>
-                    @endinteract
-                    @interact('column_owner', $row)
-                        <div class="flex items-center gap-2">
-                            {{ $row->entry?->owner }}
-                        </div>
-                    @endinteract
-                    @interact('column_action', $row)
-                        <x-ts-button wire:click="selectEntry('{{ addslashes($row->entry?->entry_name ?? '') }}', {{ $row->id }})"
-                            loading="selectEntry('{{ addslashes($row->entry?->entry_name ?? '') }}', {{ $row->id }})">SELECT</x-ts-button>
-                    @endinteract
-                </x-ts-table>
+                <div class="table-responsive-wrapper">
+                    <x-ts-table :headers="$poolEntriesHeader" :rows="$this->availableEntries" striped :$sort paginate compact>
+                        @interact('column_place', $row)
+                            <div class="flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm text-gray-600 dark:text-gray-400">
+                                {{ $row->entry?->place }}
+                            </div>
+                        @endinteract
+                        @interact('column_entry_name', $row)
+                            <div class="flex items-center gap-2 whitespace-nowrap font-semibold text-xs sm:text-sm">
+                                {{ $row->entry?->entry_name }}
+                            </div>
+                        @endinteract
+                        @interact('column_owner', $row)
+                            <div class="flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm text-gray-600 dark:text-gray-300">
+                                {{ $row->entry?->owner }}
+                            </div>
+                        @endinteract
+                        @interact('column_wing_band', $row)
+                            <span class="whitespace-nowrap text-xs sm:text-sm">{{ $row->wing_band }}</span>
+                        @endinteract
+                        @interact('column_weight', $row)
+                            <span class="font-semibold whitespace-nowrap text-xs sm:text-sm">{{ $row->weight }}</span>
+                        @endinteract
+                        @interact('column_action', $row)
+                            <x-ts-button sm wire:click="selectEntry('{{ addslashes($row->entry?->entry_name ?? '') }}', {{ $row->id }})"
+                                loading="selectEntry('{{ addslashes($row->entry?->entry_name ?? '') }}', {{ $row->id }})">SELECT</x-ts-button>
+                        @endinteract
+                    </x-ts-table>
+                </div>
             </x-ts-card>
         </div>
     </div>

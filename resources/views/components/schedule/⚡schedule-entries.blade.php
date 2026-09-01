@@ -475,13 +475,13 @@ new class extends Component
 
 <div>
     <div class="w-full mb-6">
-        <div class="grid grid-cols-2 gap-3 mb-2" wire:key="derby-container">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-2" wire:key="derby-container">
             <x-ts-input label="Derby Name" wire:model="derby_name" readonly />
             <x-ts-input label="Derby Description" wire:model="derby_description" readonly />
         </div>
         <div class="mb-3">
             <x-ts-card>
-                <div class="grid grid-cols-4 gap-3">
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
                     <x-ts-input label="Start time" readonly wire:model="schedule_time" />
                     <x-ts-input label="Game Per Hour" readonly wire:model="game_per_hour" />
                     <x-ts-input label="Min. Interval" readonly wire:model="min_interval" />
@@ -490,169 +490,202 @@ new class extends Component
             </x-ts-card>
         </div>
         <x-ts-card header="Matched entries" loading>
-            <x-ts-table :headers="$matchedEntriesHeader" :rows="$this->matchedEntriesRow" striped highlight>
-                @interact('column_time_start', $row)
-                    {{ Carbon::parse($row->start_time)->format('h:i A') }}
-                @endinteract
-                @interact('column_fight_number', $row)
-                    @php
-                        $hl = strtolower($row->highlight ?? '');
-                        $badgeClass = match($hl) {
-                            'red' => 'bg-red-100 text-red-700 border-red-300 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800',
-                            'green' => 'bg-green-100 text-green-700 border-green-300 dark:bg-green-950/60 dark:text-green-300 dark:border-green-800',
-                            'blue' => 'bg-blue-100 text-blue-700 border-blue-300 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800',
-                            'teal' => 'bg-teal-100 text-teal-700 border-teal-300 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800',
-                            'yellow' => 'bg-yellow-100 text-yellow-800 border-yellow-300 dark:bg-yellow-950/60 dark:text-yellow-300 dark:border-yellow-800',
-                            'orange' => 'bg-orange-100 text-orange-700 border-orange-300 dark:bg-orange-950/60 dark:text-orange-300 dark:border-orange-800',
-                            'gray' => 'bg-gray-100 text-gray-700 border-gray-300 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600',
-                            default => null,
-                        };
-                    @endphp
-                    @if($badgeClass)
-                        <div class="flex items-center">
-                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-bold border {{ $badgeClass }}" @if($hl === 'red') title="Interval forced / violation" @endif>
-                                @if($hl === 'red')
-                                    <x-ts-icon icon="exclamation-triangle" class="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
-                                @endif
-                                {{ $row->fight_number }}
-                            </span>
-                        </div>
-                    @else
-                        <span class="font-bold text-gray-700 dark:text-gray-300">#{{ $row->fight_number }}</span>
-                    @endif
-                @endinteract
-                @interact('column_entry_1', $row)
-                    @if($row->match?->matchLeft?->entryDetail?->entry?->entry_name)
-                        {{ $row->match?->matchLeft?->entryDetail?->entry?->entry_name ?? '' }}
-                        <span class="font-semibold text-blue-400">{{ $row->match?->matchLeft?->entryDetail?->entry?->owner }}</span>
-                    @endif
-                @endinteract
-                @interact('column_wing_band_1', $row)
-                    {{ $row->match?->matchLeft?->entryDetail?->wing_band ?? '' }}
-                @endinteract
-                @interact('column_weight_1', $row)
-                    <span class="font-semibold">{{ $row->match?->matchLeft?->entryDetail?->weight ?? '' }}</span>
-                @endinteract
-                @interact('column_entry_2', $row)
-                    @if($row->match?->matchRight?->entryDetail?->entry?->entry_name)
-                        {{ $row->match?->matchRight?->entryDetail?->entry?->entry_name ?? '' }}
-                        <span class="font-semibold text-blue-400">{{ $row->match?->matchRight?->entryDetail?->entry?->owner }}</span>
-                    @endif
-                @endinteract
-                @interact('column_wing_band_2', $row)
-                    {{ $row->match?->matchRight?->entryDetail?->wing_band ?? '' }}
-                @endinteract
-                @interact('column_weight_2', $row)
-                    <span class="font-semibold">{{ $row->match?->matchRight?->entryDetail?->weight ?? '' }}</span>
-                @endinteract
-                @interact('column_weight_gap', $row)
-                    @php
-                        $gap = null;
-                        if($row->match){
-                            $weight1 = $row->match?->matchLeft?->entryDetail?->weight;
-                            $weight2 = $row->match?->matchRight?->entryDetail?->weight;
-                            $gap = abs($weight1 - $weight2);
-                        }
-                    @endphp
-                    <span class="font-bold {{ $gap > 30 ? 'text-red-600 dark:text-red-400' : '' }}">{{ $gap }}</span>
-                @endinteract
-                @interact('column_action', $row)
-                    <x-ts-dropdown icon="ellipsis-vertical" static sm width="xs">
-                        <x-ts-dropdown.items text="Swap" separator icon="arrows-up-down" wire:click="openSwapModal({{ $row->fight_number }})" />
-                        <x-ts-dropdown.items text="Remove from schedule" separator icon="trash" wire:click="removeScheduledEntryAction({{ $row->fight_number }}, {{ $row->match_id }})" />
-                        <x-ts-dropdown.submenu text="Color Highlight">
-                            <x-ts-dropdown.items text="Green" wire:click="setColor({{ $row->fight_number }}, 'green')" />
-                            <x-ts-dropdown.items text="Blue" wire:click="setColor({{ $row->fight_number }}, 'blue')" />
-                            <x-ts-dropdown.items text="Fuchsia" wire:click="setColor({{ $row->fight_number }}, 'fuchsia')" />
-                            <x-ts-dropdown.items text="Teal" wire:click="setColor({{ $row->fight_number }}, 'teal')" />
-                            <x-ts-dropdown.items text="Yellow" wire:click="setColor({{ $row->fight_number }}, 'yellow')" />
-                            <x-ts-dropdown.items text="Orange" wire:click="setColor({{ $row->fight_number }}, 'orange')" />
-                            <x-ts-dropdown.items text="Gray" wire:click="setColor({{ $row->fight_number }}, 'gray')" />
-                            <x-ts-dropdown.items text="(none)" wire:click="setColor({{ $row->fight_number }}, 'none')" />
-                        </x-ts-dropdown.submenu>
-                    </x-ts-dropdown>
-                @endinteract
-            </x-ts-table>
+            <div class="table-responsive-wrapper">
+                <x-ts-table :headers="$matchedEntriesHeader" :rows="$this->matchedEntriesRow" striped highlight compact>
+                    @interact('column_time_start', $row)
+                        <span class="whitespace-nowrap text-xs sm:text-sm font-medium">
+                            {{ Carbon::parse($row->start_time)->format('h:i A') }}
+                        </span>
+                    @endinteract
+                    @interact('column_fight_number', $row)
+                        @php
+                            $hl = strtolower($row->highlight ?? '');
+                            $badgeClass = match($hl) {
+                                'red' => 'bg-red-100 text-red-700 border-red-300 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800',
+                                'green' => 'bg-green-100 text-green-700 border-green-300 dark:bg-green-950/60 dark:text-green-300 dark:border-green-800',
+                                'blue' => 'bg-blue-100 text-blue-700 border-blue-300 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800',
+                                'teal' => 'bg-teal-100 text-teal-700 border-teal-300 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800',
+                                'yellow' => 'bg-yellow-100 text-yellow-800 border-yellow-300 dark:bg-yellow-950/60 dark:text-yellow-300 dark:border-yellow-800',
+                                'orange' => 'bg-orange-100 text-orange-700 border-orange-300 dark:bg-orange-950/60 dark:text-orange-300 dark:border-orange-800',
+                                'gray' => 'bg-gray-100 text-gray-700 border-gray-300 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600',
+                                default => null,
+                            };
+                        @endphp
+                        @if($badgeClass)
+                            <div class="flex items-center whitespace-nowrap">
+                                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-bold border {{ $badgeClass }}" @if($hl === 'red') title="Interval forced / violation" @endif>
+                                    @if($hl === 'red')
+                                        <x-ts-icon icon="exclamation-triangle" class="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
+                                    @endif
+                                    #{{ $row->fight_number }}
+                                </span>
+                            </div>
+                        @else
+                            <span class="font-bold text-gray-700 dark:text-gray-300 text-xs sm:text-sm whitespace-nowrap">#{{ $row->fight_number }}</span>
+                        @endif
+                    @endinteract
+                    @interact('column_entry_1', $row)
+                        @if($row->match?->matchLeft?->entryDetail?->entry?->entry_name)
+                            <div class="whitespace-nowrap">
+                                <span class="font-semibold text-xs sm:text-sm text-gray-900 dark:text-gray-100">{{ $row->match?->matchLeft?->entryDetail?->entry?->entry_name }}</span>
+                                <span class="text-xs text-blue-600 dark:text-blue-400 font-medium">({{ $row->match?->matchLeft?->entryDetail?->entry?->owner }})</span>
+                            </div>
+                        @endif
+                    @endinteract
+                    @interact('column_wing_band_1', $row)
+                        <span class="whitespace-nowrap text-xs sm:text-sm">{{ $row->match?->matchLeft?->entryDetail?->wing_band ?? '-' }}</span>
+                    @endinteract
+                    @interact('column_weight_1', $row)
+                        <span class="font-semibold whitespace-nowrap text-xs sm:text-sm">{{ $row->match?->matchLeft?->entryDetail?->weight ?? '-' }}</span>
+                    @endinteract
+                    @interact('column_entry_2', $row)
+                        @if($row->match?->matchRight?->entryDetail?->entry?->entry_name)
+                            <div class="whitespace-nowrap">
+                                <span class="font-semibold text-xs sm:text-sm text-gray-900 dark:text-gray-100">{{ $row->match?->matchRight?->entryDetail?->entry?->entry_name }}</span>
+                                <span class="text-xs text-blue-600 dark:text-blue-400 font-medium">({{ $row->match?->matchRight?->entryDetail?->entry?->owner }})</span>
+                            </div>
+                        @endif
+                    @endinteract
+                    @interact('column_wing_band_2', $row)
+                        <span class="whitespace-nowrap text-xs sm:text-sm">{{ $row->match?->matchRight?->entryDetail?->wing_band ?? '-' }}</span>
+                    @endinteract
+                    @interact('column_weight_2', $row)
+                        <span class="font-semibold whitespace-nowrap text-xs sm:text-sm">{{ $row->match?->matchRight?->entryDetail?->weight ?? '-' }}</span>
+                    @endinteract
+                    @interact('column_weight_gap', $row)
+                        @php
+                            $gap = null;
+                            if($row->match){
+                                $weight1 = $row->match?->matchLeft?->entryDetail?->weight;
+                                $weight2 = $row->match?->matchRight?->entryDetail?->weight;
+                                $gap = abs($weight1 - $weight2);
+                            }
+                        @endphp
+                        <span class="font-bold whitespace-nowrap text-xs sm:text-sm {{ $gap > 30 ? 'text-red-600 dark:text-red-400' : '' }}">{{ $gap }}</span>
+                    @endinteract
+                    @interact('column_action', $row)
+                        <x-ts-dropdown icon="ellipsis-vertical" static sm width="xs">
+                            <x-ts-dropdown.items text="Swap" separator icon="arrows-up-down" wire:click="openSwapModal({{ $row->fight_number }})" />
+                            <x-ts-dropdown.items text="Remove from schedule" separator icon="trash" wire:click="removeScheduledEntryAction({{ $row->fight_number }}, {{ $row->match_id }})" />
+                            <x-ts-dropdown.submenu text="Color Highlight">
+                                <x-ts-dropdown.items text="Green" wire:click="setColor({{ $row->fight_number }}, 'green')" />
+                                <x-ts-dropdown.items text="Blue" wire:click="setColor({{ $row->fight_number }}, 'blue')" />
+                                <x-ts-dropdown.items text="Fuchsia" wire:click="setColor({{ $row->fight_number }}, 'fuchsia')" />
+                                <x-ts-dropdown.items text="Teal" wire:click="setColor({{ $row->fight_number }}, 'teal')" />
+                                <x-ts-dropdown.items text="Yellow" wire:click="setColor({{ $row->fight_number }}, 'yellow')" />
+                                <x-ts-dropdown.items text="Orange" wire:click="setColor({{ $row->fight_number }}, 'orange')" />
+                                <x-ts-dropdown.items text="Gray" wire:click="setColor({{ $row->fight_number }}, 'gray')" />
+                                <x-ts-dropdown.items text="(none)" wire:click="setColor({{ $row->fight_number }}, 'none')" />
+                            </x-ts-dropdown.submenu>
+                        </x-ts-dropdown>
+                    @endinteract
+                </x-ts-table>
+            </div>
         </x-ts-card>
     </div>
 
     {{-- Add Entries to Schedule Modal --}}
     <x-ts-modal wire="showMatchModal" title="Add Entries to Schedule" size="full" persistent>
         <x-ts-card shadowless>
-            <div class="mb-6">
+            <div class="mb-4 sm:mb-6">
                 {{-- Optional Entry Filter --}}
-                <div class="mb-6 p-4">
-                    <p class="text-xs text-gray-600 dark:text-gray-400 mb-3">Leave empty to view all matches</p>
-                    <x-ts-select.styled
-                        wire:key="select-sched-entries-{{ $derby_id }}"
-                        :request="[
-                            'url' => route('api.derby.entries'),
-                            'params' => ['derby_id' => $derby_id],
-                        ]"
-                        wire:model.live="entryId"
-                        select="label:entry_name|value:id|description:owner"
-                        :placeholders="[
-                            'default' => 'Search entry name (optional)',
-                            'empty'   => 'No data',
-                        ]" />
+                <div class="mb-4 p-2 sm:p-4">
+                    <p class="text-xs text-gray-600 dark:text-gray-400 mb-2">Leave empty to view all matches</p>
+                    <div class="w-full sm:max-w-md">
+                        <x-ts-select.styled
+                            wire:key="select-sched-entries-{{ $derby_id }}"
+                            :request="[
+                                'url' => route('api.derby.entries'),
+                                'params' => ['derby_id' => $derby_id],
+                            ]"
+                            wire:model.live="entryId"
+                            select="label:entry_name|value:id|description:owner"
+                            :placeholders="[
+                                'default' => 'Search entry name (optional)',
+                                'empty'   => 'No data',
+                            ]" />
+                    </div>
                 </div>
             
                 <x-ts-card loading shadowless>
-                    <x-ts-table :headers="$matchesHeader" :rows="$this->matchesRow" striped highlight compact>
-                        @interact('column_weight_gap', $row)
-                            @if($row['weight_gap'] > 30)
-                                <span class="text-red-600 dark:text-red-400 font-bold">{{ $row['weight_gap'] }}</span>
-                            @else
-                                <span>{{ $row['weight_gap'] }}</span>
-                            @endif
-                        @endinteract
-                        @interact('column_time', $row)
-                            @if($row['time'])
-                                {{ Carbon::parse($row['time'])->format('h:i A') }}
-                            @endif
-                        @endinteract
-                        @interact('column_fight_number', $row)
-                            @if($row['fight_number'])
-                                @php
-                                    $hl = strtolower($row['highlight'] ?? '');
-                                    $badgeClass = match($hl) {
-                                        'red' => 'bg-red-100 text-red-700 border-red-300 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800',
-                                        'green' => 'bg-green-100 text-green-700 border-green-300 dark:bg-green-950/60 dark:text-green-300 dark:border-green-800',
-                                        'blue' => 'bg-blue-100 text-blue-700 border-blue-300 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800',
-                                        'teal' => 'bg-teal-100 text-teal-700 border-teal-300 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800',
-                                        'yellow' => 'bg-yellow-100 text-yellow-800 border-yellow-300 dark:bg-yellow-950/60 dark:text-yellow-300 dark:border-yellow-800',
-                                        'orange' => 'bg-orange-100 text-orange-700 border-orange-300 dark:bg-orange-950/60 dark:text-orange-300 dark:border-orange-800',
-                                        'gray' => 'bg-gray-100 text-gray-700 border-gray-300 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600',
-                                        default => null,
-                                    };
-                                @endphp
-                                @if($badgeClass)
-                                    <div class="flex items-center justify-center">
-                                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-bold border {{ $badgeClass }}" @if($hl === 'red') title="Interval forced / violation" @endif>
-                                            @if($hl === 'red')
-                                                <x-ts-icon icon="exclamation-triangle" class="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
-                                            @endif
-                                            #{{ $row['fight_number'] }}
-                                        </span>
-                                    </div>
+                    <div class="table-responsive-wrapper">
+                        <x-ts-table :headers="$matchesHeader" :rows="$this->matchesRow" striped highlight compact>
+                            @interact('column_match_no', $row)
+                                <span class="font-bold text-gray-700 dark:text-gray-300 text-xs sm:text-sm whitespace-nowrap">#{{ $row['match_no'] }}</span>
+                            @endinteract
+                            @interact('column_entry_1', $row)
+                                <span class="font-medium text-xs sm:text-sm whitespace-nowrap">{{ $row['entry_1'] }}</span>
+                            @endinteract
+                            @interact('column_wing_band_1', $row)
+                                <span class="text-xs sm:text-sm whitespace-nowrap">{{ $row['wing_band_1'] }}</span>
+                            @endinteract
+                            @interact('column_weight_1', $row)
+                                <span class="font-semibold text-xs sm:text-sm whitespace-nowrap">{{ $row['weight_1'] }}</span>
+                            @endinteract
+                            @interact('column_entry_2', $row)
+                                <span class="font-medium text-xs sm:text-sm whitespace-nowrap">{{ $row['entry_2'] }}</span>
+                            @endinteract
+                            @interact('column_wing_band_2', $row)
+                                <span class="text-xs sm:text-sm whitespace-nowrap">{{ $row['wing_band_2'] }}</span>
+                            @endinteract
+                            @interact('column_weight_2', $row)
+                                <span class="font-semibold text-xs sm:text-sm whitespace-nowrap">{{ $row['weight_2'] }}</span>
+                            @endinteract
+                            @interact('column_weight_gap', $row)
+                                @if($row['weight_gap'] > 30)
+                                    <span class="text-red-600 dark:text-red-400 font-bold text-xs sm:text-sm whitespace-nowrap">{{ $row['weight_gap'] }}</span>
                                 @else
-                                    <div class="text-center">
-                                        <span class="font-bold text-gray-700 dark:text-gray-300">#{{ $row['fight_number'] }}</span>
+                                    <span class="text-xs sm:text-sm whitespace-nowrap">{{ $row['weight_gap'] }}</span>
+                                @endif
+                            @endinteract
+                            @interact('column_time', $row)
+                                @if($row['time'])
+                                    <span class="whitespace-nowrap text-xs sm:text-sm">{{ Carbon::parse($row['time'])->format('h:i A') }}</span>
+                                @endif
+                            @endinteract
+                            @interact('column_fight_number', $row)
+                                @if($row['fight_number'])
+                                    @php
+                                        $hl = strtolower($row['highlight'] ?? '');
+                                        $badgeClass = match($hl) {
+                                            'red' => 'bg-red-100 text-red-700 border-red-300 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800',
+                                            'green' => 'bg-green-100 text-green-700 border-green-300 dark:bg-green-950/60 dark:text-green-300 dark:border-green-800',
+                                            'blue' => 'bg-blue-100 text-blue-700 border-blue-300 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800',
+                                            'teal' => 'bg-teal-100 text-teal-700 border-teal-300 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800',
+                                            'yellow' => 'bg-yellow-100 text-yellow-800 border-yellow-300 dark:bg-yellow-950/60 dark:text-yellow-300 dark:border-yellow-800',
+                                            'orange' => 'bg-orange-100 text-orange-700 border-orange-300 dark:bg-orange-950/60 dark:text-orange-300 dark:border-orange-800',
+                                            'gray' => 'bg-gray-100 text-gray-700 border-gray-300 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600',
+                                            default => null,
+                                        };
+                                    @endphp
+                                    @if($badgeClass)
+                                        <div class="flex items-center justify-center whitespace-nowrap">
+                                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-bold border {{ $badgeClass }}" @if($hl === 'red') title="Interval forced / violation" @endif>
+                                                @if($hl === 'red')
+                                                    <x-ts-icon icon="exclamation-triangle" class="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
+                                                @endif
+                                                #{{ $row['fight_number'] }}
+                                            </span>
+                                        </div>
+                                    @else
+                                        <div class="text-center whitespace-nowrap">
+                                            <span class="font-bold text-gray-700 dark:text-gray-300 text-xs sm:text-sm">#{{ $row['fight_number'] }}</span>
+                                        </div>
+                                    @endif
+                                @else
+                                    <div class="flex items-center justify-center">
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            placeholder="Fight #"
+                                            class="px-2 py-1 rounded text-xs sm:text-sm font-semibold border border-gray-300 dark:border-gray-600 dark:bg-gray-700 w-20 sm:w-24 text-center focus:ring-1 focus:ring-primary-500 focus:outline-none" 
+                                            wire:keydown.enter="insertToSchedule({{ $row['match_id'] }}, $event.target.value)"
+                                        />
                                     </div>
                                 @endif
-                            @else
-                                <div class="flex items-center justify-center">
-                                    <input
-                                        type="number"
-                                        min="1"
-                                        placeholder="Fight #"
-                                        class="px-2 py-1 rounded text-sm font-semibold border border-gray-300 dark:border-gray-600 dark:bg-gray-700 w-24 text-center focus:ring-1 focus:ring-primary-500 focus:outline-none" 
-                                        wire:keydown.enter="insertToSchedule({{ $row['match_id'] }}, $event.target.value)"
-                                    />
-                                </div>
-                            @endif
-                        @endinteract
-                    </x-ts-table>
+                            @endinteract
+                        </x-ts-table>
+                    </div>
                 </x-ts-card>
             
                 @if(count($this->matchedEntriesRow) > 0)
@@ -664,10 +697,11 @@ new class extends Component
         </x-ts-card>
 
         <x-slot:footer>
-            <div class="flex justify-end gap-3">
+            <div class="flex justify-end gap-3 w-full sm:w-auto">
                 <x-ts-button 
                     wire:click="$toggle('showMatchModal')"
                     text="Done"
+                    class="w-full sm:w-auto"
                 />
             </div>
         </x-slot:footer>
@@ -677,13 +711,13 @@ new class extends Component
     <x-ts-modal wire="showSwapModal" title="Swap Fight Schedule" size="5xl" center>
         <x-ts-card loading shadowless>
             <div class="space-y-4">
-                <p class="text-sm text-gray-600 dark:text-gray-400">
+                <p class="text-xs sm:text-sm text-gray-600 dark:text-gray-400">
                     Select a target fight to swap with <span class="font-bold text-blue-600 dark:text-blue-400">Fight #{{ $sourceFightNumber }}</span>. The fight matches, weight information, and interval validations will automatically update.
                 </p>
             
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {{-- Source Fight Card --}}
-                    <div class="p-4 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/50 dark:bg-blue-950/20">
+                    <div class="p-3 sm:p-4 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/50 dark:bg-blue-950/20">
                         <div class="flex items-center justify-between mb-3">
                             <span class="px-2.5 py-1 text-xs font-bold uppercase tracking-wider rounded-full bg-blue-600 text-white">
                                 Current Fight #{{ $sourceFightNumber }}
@@ -738,7 +772,7 @@ new class extends Component
                     </div>
             
                     {{-- Target Fight Card --}}
-                    <div class="p-4 rounded-xl border border-purple-200 dark:border-purple-900 bg-purple-50/50 dark:bg-purple-950/20">
+                    <div class="p-3 sm:p-4 rounded-xl border border-purple-200 dark:border-purple-900 bg-purple-50/50 dark:bg-purple-950/20">
                         <div class="flex items-center justify-between mb-3">
                             <span class="px-2.5 py-1 text-xs font-bold uppercase tracking-wider rounded-full bg-purple-600 text-white">
                                 Target Fight {{ $targetFightNumber ? '#' . $targetFightNumber : '' }}
@@ -814,8 +848,8 @@ new class extends Component
         </x-ts-card>
 
         <x-slot:footer>
-            <div class="flex justify-end gap-3">
-                <x-ts-button flat sm wire:click="$set('showSwapModal', false)">
+            <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 sm:gap-3 w-full sm:w-auto">
+                <x-ts-button flat sm wire:click="$set('showSwapModal', false)" class="w-full sm:w-auto">
                     Cancel
                 </x-ts-button>
                 <x-ts-button 
@@ -825,6 +859,7 @@ new class extends Component
                     wire:click="swapFightsAction" 
                     loading="swapFightsAction"
                     :disabled="!$targetFightNumber"
+                    class="w-full sm:w-auto"
                 >
                     Confirm Swap
                 </x-ts-button>

@@ -14,7 +14,7 @@
         @livewireStyles
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
-    <body class="font-sans antialiased"
+    <body class="font-sans antialiased min-h-screen overflow-x-hidden"
           x-cloak
           x-data="{ name: @js(auth()->user()->name) }"
           x-on:name-updated.window="name = $event.detail.name"
@@ -30,8 +30,8 @@
                     <x-ts-dropdown>
                         <x-slot:action>
                             <div>
-                                <button class="cursor-pointer" x-on:click="show = !show">
-                                    <span class="text-base font-semibold text-primary-500" x-text="name"></span>
+                                <button class="cursor-pointer flex items-center gap-1.5 py-1 px-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition" x-on:click="show = !show">
+                                    <span class="text-sm sm:text-base font-semibold text-primary-500 max-w-[140px] sm:max-w-[200px] truncate" x-text="name"></span>
                                 </button>
                             </div>
                         </x-slot:action>
@@ -50,13 +50,13 @@
         <x-slot:menu>
             <x-ts-side-bar smart collapsible>
                 <x-slot:brand>
-                    <div class="my-4 flex items-center justify-center">
-                        <img src="{{ asset('/assets/images/logo.png') }}" width="150" height="150" />
+                    <div class="my-3 flex items-center justify-center p-2">
+                        <img src="{{ asset('/assets/images/logo.png') }}" class="w-28 sm:w-36 h-auto object-contain" alt="Logo" />
                     </div>
                 </x-slot:brand>
                 <x-slot:brand-collapsed>
-                    <div class="my-4 flex items-center justify-center">
-                        <img src="{{ asset('/assets/images/logo.png') }}" width="80" height="80" />
+                    <div class="my-3 flex items-center justify-center p-1">
+                        <img src="{{ asset('/assets/images/logo.png') }}" class="w-12 sm:w-14 h-auto object-contain" alt="Logo" />
                     </div>
                 </x-slot:brand-collapsed>
                 {{-- <x-ts-side-bar.item text="Dashboard" icon="home" :route="route('dashboard')" /> --}}
