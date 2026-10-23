@@ -16,6 +16,7 @@ return new class extends Migration
             $table->unsignedBigInteger('entry_id');
             $table->string('weight')->nullable();
             $table->string('wing_band')->nullable();
+            $table->string('category')->nullable();
             $table->timestamps();
 
             // Foreign key constraint

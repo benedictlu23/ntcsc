@@ -26,12 +26,20 @@ class EntryService
                 'entry_name' => $data['entry_name'],
                 'owner' => $data['owner'],
                 'place' => $data['place'],
+                'category' => $data['category'] ?? null,
                 'created_by' => $data['created_by'],
                 'status' =>  'ACTIVE',
             ];
             $entry =  $this->entryModel->create($payload);
             if (!empty($data['entry_details'])) {
-                $entry->entryDetails()->createMany($data['entry_details']);
+                $details = array_map(function ($dtl) {
+                    return [
+                        'weight' => $dtl['weight'] ?? null,
+                        'wing_band' => $dtl['wing_band'] ?? null,
+                        'category' => !empty($dtl['category']) ? $dtl['category'] : 'COCK',
+                    ];
+                }, $data['entry_details']);
+                $entry->entryDetails()->createMany($details);
             }
 
             return $entry;
@@ -49,12 +57,14 @@ class EntryService
                 'entry_name' => $entryInstance->entry_name,
                 'owner' => $entryInstance->owner,
                 'place' => $entryInstance->place,
+                'category' => $entryInstance->category,
                 'entry_details' => $oldDetails->map(function ($d, $idx) {
                     return [
                         'id' => $d->id,
                         'entry_no' => $idx + 1,
                         'weight' => $d->weight,
                         'wing_band' => $d->wing_band,
+                        'category' => $d->category,
                     ];
                 })->toArray(),
             ];
@@ -81,9 +91,15 @@ class EntryService
                 $entryInstance->place = $data['place'];
             }
 
+            if (array_key_exists('category', $data) && $data['category'] !== $entryInstance->category) {
+                $changesList[] = sprintf('Category changed from "%s" to "%s"', $entryInstance->category ?? '', $data['category'] ?? '');
+                $modifiedFields[] = 'category';
+                $entryInstance->category = $data['category'];
+            }
+
             $entryInstance->save();
 
-            // Check entry details
+            // Check entry details (per rooster)
             $newDetailsSnapshot = [];
             if (isset($data['entry_details']) && is_array($data['entry_details'])) {
                 foreach ($data['entry_details'] as $index => $detailInput) {
@@ -98,10 +114,12 @@ class EntryService
 
                     $newWeight = isset($detailInput['weight']) ? (string)$detailInput['weight'] : '';
                     $newWingBand = isset($detailInput['wing_band']) ? (string)$detailInput['wing_band'] : '';
+                    $newCategory = isset($detailInput['category']) ? (string)$detailInput['category'] : '';
 
                     if ($detailModel) {
                         $oldWeight = (string)($detailModel->weight ?? '');
                         $oldWingBand = (string)($detailModel->wing_band ?? '');
+                        $oldCategory = (string)($detailModel->category ?? '');
 
                         if ($newWeight !== $oldWeight) {
                             $changesList[] = sprintf('Rooster #%d Weight changed from "%s" to "%s"', $roosterNo, $oldWeight, $newWeight);
@@ -113,9 +131,17 @@ class EntryService
                             $modifiedFields[] = "rooster_{$roosterNo}_wing_band";
                         }
 
+                        if ($newCategory !== '' && $newCategory !== $oldCategory) {
+                            $changesList[] = sprintf('Rooster #%d Category changed from "%s" to "%s"', $roosterNo, $oldCategory ?: 'None', $newCategory);
+                            $modifiedFields[] = "rooster_{$roosterNo}_category";
+                        }
+
+                        $effectiveCategory = $newCategory !== '' ? $newCategory : ($oldCategory ?: 'COCK');
+
                         $detailModel->update([
                             'weight' => $newWeight,
                             'wing_band' => $newWingBand,
+                            'category' => $effectiveCategory,
                         ]);
 
                         $newDetailsSnapshot[] = [
@@ -123,14 +149,16 @@ class EntryService
                             'entry_no' => $roosterNo,
                             'weight' => $newWeight,
                             'wing_band' => $newWingBand,
+                            'category' => $effectiveCategory,
                         ];
                     } else {
-                        // Create if didn't exist previously
+                        $effectiveCategory = $newCategory !== '' ? $newCategory : 'COCK';
                         $newDetail = $entryInstance->entryDetails()->create([
                             'weight' => $newWeight,
                             'wing_band' => $newWingBand,
+                            'category' => $effectiveCategory,
                         ]);
-                        $changesList[] = sprintf('Added Rooster #%d (Weight: "%s", Wing Band: "%s")', $roosterNo, $newWeight, $newWingBand);
+                        $changesList[] = sprintf('Added Rooster #%d (Weight: "%s", Wing Band: "%s", Category: "%s")', $roosterNo, $newWeight, $newWingBand, $effectiveCategory);
                         $modifiedFields[] = "rooster_{$roosterNo}";
 
                         $newDetailsSnapshot[] = [
@@ -138,6 +166,7 @@ class EntryService
                             'entry_no' => $roosterNo,
                             'weight' => $newWeight,
                             'wing_band' => $newWingBand,
+                            'category' => $effectiveCategory,
                         ];
                     }
                 }
@@ -147,6 +176,7 @@ class EntryService
                 'entry_name' => $entryInstance->entry_name,
                 'owner' => $entryInstance->owner,
                 'place' => $entryInstance->place,
+                'category' => $entryInstance->category,
                 'entry_details' => $newDetailsSnapshot,
             ];
 

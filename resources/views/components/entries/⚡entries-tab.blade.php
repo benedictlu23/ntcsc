@@ -32,6 +32,9 @@ new class extends Component
         'owner' => 'required|string|max:255',
         'place' => 'required|string|max:255',
         'derbyId' => 'required|exists:derbies,id',
+        'entryDetailsRow.*.category' => 'nullable|string|max:255',
+        'entryDetailsRow.*.weight' => 'nullable',
+        'entryDetailsRow.*.wing_band' => 'nullable|string|max:255',
     ];
 
     // variable
@@ -87,6 +90,7 @@ new class extends Component
                     'entry_no' => $this->maxEntryNumber - $rows + 1,
                     'weight' => '',
                     'wing_band' => '',
+                    'category' => 'COCK',
                 ];
                 $rows--;
             }
@@ -170,6 +174,7 @@ new class extends Component
                     'entry_no' => $this->maxEntryNumber - $rows + 1,
                     'weight' => '',
                     'wing_band' => '',
+                    'category' => 'COCK',
                 ];
                 $rows--;
             }
@@ -205,6 +210,7 @@ new class extends Component
                 'entry_no' => $index + 1,
                 'weight' => (string)($detail->weight ?? ''),
                 'wing_band' => (string)($detail->wing_band ?? ''),
+                'category' => (string)($detail->category ?: 'COCK'),
             ];
         })->toArray();
 
@@ -220,6 +226,7 @@ new class extends Component
             'editEntryDetailsRow' => 'nullable|array',
             'editEntryDetailsRow.*.weight' => 'nullable',
             'editEntryDetailsRow.*.wing_band' => 'nullable|string|max:255',
+            'editEntryDetailsRow.*.category' => 'nullable|string|max:255',
         ], [
             'editEntryName.required' => 'The entry name field is required.',
             'editOwner.required' => 'The owner field is required.',
@@ -262,6 +269,70 @@ new class extends Component
         }
     }
 
+    public function downloadEntriesPdf()
+    {
+        try {
+            if (!$this->derbyId) {
+                $this->toast()->warning('Select Derby', 'Please select a derby first to export entries.')->send();
+                return;
+            }
+
+            $derby = Derby::with(['entries.entryDetails', 'type'])->find($this->derbyId);
+            if (!$derby || $derby->entries->isEmpty()) {
+                $this->toast()->warning('No Entries Found', 'There are no registered entries to export for this derby.')->send();
+                return;
+            }
+
+            $data = [
+                'derby' => [
+                    'id' => $derby->id,
+                    'title' => $derby->title,
+                    'description' => $derby->description,
+                    'type' => $derby->type?->value ?? 'N/A',
+                    'max_entry' => $derby->max_entry ?? 0,
+                    'schedule' => $derby->schedule ? Carbon::parse($derby->schedule)->format('F d, Y') : 'N/A',
+                ],
+                'entries' => $derby->entries->map(function ($entry, $idx) {
+                    return [
+                        'entry_no' => $idx + 1,
+                        'id' => $entry->id,
+                        'entry_name' => $entry->entry_name,
+                        'owner' => $entry->owner,
+                        'place' => $entry->place,
+                        'category' => $entry->category ?? '-',
+                        'created_at' => $entry->created_at ? Carbon::parse($entry->created_at)->format('M d, Y h:i A') : '-',
+                        'cocks' => $entry->entryDetails->map(function ($d, $cockIdx) {
+                            return [
+                                'rooster_no' => $cockIdx + 1,
+                                'weight' => $d->weight ?: '-',
+                                'wing_band' => $d->wing_band ?: '-',
+                                'category' => $d->category ?: '-',
+                            ];
+                        })->toArray(),
+                    ];
+                })->toArray(),
+                'total_entries' => $derby->entries->count(),
+                'generated_at' => Carbon::now()->format('F d, Y h:i A'),
+            ];
+
+            $derbySlug = \Illuminate\Support\Str::slug($derby->title ?: 'derby');
+            $filename = "entries-list-{$derbySlug}.pdf";
+
+            $pdfContent = \Spatie\LaravelPdf\Support\pdf()
+                ->view('pdf.entries-list', $data)
+                ->format('a4')
+                ->generatePdfContent();
+
+            return response()->streamDownload(function () use ($pdfContent) {
+                echo $pdfContent;
+            }, $filename, [
+                'Content-Type' => 'application/pdf',
+            ]);
+        } catch (\Throwable $e) {
+            $this->toast()->error('Export Failed', 'An error occurred while generating PDF: ' . $e->getMessage())->send();
+        }
+    }
+
     public function updateEntryAction(EntryService $entryService)
     {
         $this->updateEntry($entryService);
@@ -300,8 +371,9 @@ new class extends Component
                 ['index' => 'entry_no', 'label' => 'entry no.'],
                 ['index' => 'weight', 'label' => 'weight'],
                 ['index' => 'wing_band', 'label' => 'wing band' ],
+                ['index' => 'category', 'label' => 'category' ],
             ],
-             'registeredEntriesHeader' => [
+            'registeredEntriesHeader' => [
                 ['index' => 'entry_name', 'label' => 'entry name'],
                 ['index' => 'owner', 'label' => 'owner'],
                 ['index' => 'place', 'label' => 'place' ],
@@ -309,7 +381,10 @@ new class extends Component
             ],
             'rows' => Entry::query()
                 ->when($this->search, function (Builder $query) {
-                    return $query->where('entry_name', 'like', "%{$this->search}%")->orWhere('owner', 'like', "%{$this->search}%");
+                    return $query->where(function ($q) {
+                        $q->where('entry_name', 'like', "%{$this->search}%")
+                          ->orWhere('owner', 'like', "%{$this->search}%");
+                    });
                 })
                 ->when($this->dates, function (Builder $query) {
                     if (is_array($this->dates) && count($this->dates) === 2 && !empty($this->dates[0]) && !empty($this->dates[1])) {
@@ -345,22 +420,36 @@ new class extends Component
         <div class="space-y-4">
             <div class="w-full">
                 <x-ts-card>
-                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                        <x-ts-card header="Rooster Entry Details">
-                            <div class="table-responsive-wrapper max-h-80 overflow-y-auto custom-scrollbar">
-                                <x-ts-table :headers="$entryDetailsHeader" :rows="$entryDetailsRow" striped loading compact>
-                                    @interact('column_entry_no', $row)
-                                        <span class="font-bold text-gray-500 text-xs sm:text-sm">#{{ $row['entry_no'] }}</span>
-                                    @endinteract
-                                    @interact('column_weight', $row)
-                                        <x-ts-input wire:model="entryDetailsRow.{{ $loop->index }}.weight" placeholder="Enter weight" sm />
-                                    @endinteract
-                                    @interact('column_wing_band', $row)
-                                        <x-ts-input wire:model="entryDetailsRow.{{ $loop->index }}.wing_band" placeholder="Enter wing band" sm />
-                                    @endinteract
-                                </x-ts-table>
-                            </div>
-                        </x-ts-card>
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                        <div class="lg:col-span-2">
+                            <x-ts-card header="Rooster Entry Details">
+                                <div class="table-responsive-wrapper max-h-80 overflow-y-auto custom-scrollbar">
+                                    <x-ts-table :headers="$entryDetailsHeader" :rows="$entryDetailsRow" striped loading compact>
+                                        @interact('column_entry_no', $row)
+                                            <span class="font-bold text-gray-500 text-xs sm:text-sm">#{{ $row['entry_no'] }}</span>
+                                        @endinteract
+                                        @interact('column_weight', $row)
+                                            <x-ts-input wire:model="entryDetailsRow.{{ $loop->index }}.weight" placeholder="Enter weight" sm />
+                                        @endinteract
+                                        @interact('column_wing_band', $row)
+                                            <x-ts-input wire:model="entryDetailsRow.{{ $loop->index }}.wing_band" placeholder="Enter wing band" sm />
+                                        @endinteract
+                                        @interact('column_category', $row)
+                                            <x-ts-select.styled
+                                                :request="route('api.cockfights.categories', ['screen_id' => 2])"
+                                                wire:model="entryDetailsRow.{{ $loop->index }}.category"
+                                                select="label:value|value:value"
+                                                :placeholders="[
+                                                    'default' => 'Select category',
+                                                    'empty'   => 'No categories found',
+                                                ]"  />
+                                        @endinteract
+                                    </x-ts-table>
+                                </div>
+                            </x-ts-card>
+                        </div>
+                            
+                        
                         <x-ts-card header="Entry Information">
                             <div class="space-y-3">
                                 <x-ts-input label="Entry Name *" wire:model="entryName" placeholder="Enter entry name" />
@@ -417,15 +506,31 @@ new class extends Component
                                         <table class="w-full text-xs sm:text-sm">
                                             <thead>
                                                 <tr class="text-gray-500 dark:text-gray-400 border-b border-blue-200 dark:border-blue-800 text-[11px] uppercase">
+                                                    <th class="p-2 text-left font-semibold">Rooster #</th>
                                                     <th class="p-2 text-left font-semibold">Weight</th>
                                                     <th class="p-2 text-left font-semibold">Wing Band</th>
+                                                    <th class="p-2 text-left font-semibold">Category</th>
                                                 </tr>
                                             </thead>
                                             <tbody class="divide-y divide-blue-100 dark:divide-blue-900/40">
-                                                @foreach($row->entryDetails as $detail)
+                                                @foreach($row->entryDetails as $detailIndex => $detail)
+                                                    @php
+                                                        $c = strtoupper($detail->category ?: 'COCK');
+                                                        $badge = match($c) {
+                                                            'COCK' => 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800',
+                                                            'STAG' => 'bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800',
+                                                            default => 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800',
+                                                        };
+                                                    @endphp
                                                     <tr>
-                                                        <td class="p-2 font-medium text-gray-800 dark:text-gray-200">{{ $detail->weight }}</td>
-                                                        <td class="p-2 font-medium text-gray-800 dark:text-gray-200">{{ $detail->wing_band }}</td>
+                                                        <td class="p-2 font-bold text-gray-500 text-xs">#{{ $detailIndex + 1 }}</td>
+                                                        <td class="p-2 font-medium text-gray-800 dark:text-gray-200">{{ $detail->weight ?: '-' }}</td>
+                                                        <td class="p-2 font-medium text-gray-800 dark:text-gray-200">{{ $detail->wing_band ?: '-' }}</td>
+                                                        <td class="p-2">
+                                                            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold border {{ $badge }}">
+                                                                {{ $c }}
+                                                            </span>
+                                                        </td>
                                                     </tr>
                                                 @endforeach
                                             </tbody>
@@ -448,9 +553,10 @@ new class extends Component
                     <table class="w-full text-xs text-left border border-gray-200 dark:border-gray-700 rounded-lg">
                         <thead class="bg-gray-50 dark:bg-gray-800 text-gray-700 dark:text-gray-300 uppercase font-semibold sticky top-0 z-10">
                             <tr>
-                                <th class="p-2 border-b border-gray-200 dark:border-gray-700 w-16">No.</th>
+                                <th class="p-2 border-b border-gray-200 dark:border-gray-700 w-12">No.</th>
                                 <th class="p-2 border-b border-gray-200 dark:border-gray-700">Weight</th>
                                 <th class="p-2 border-b border-gray-200 dark:border-gray-700">Wing Band</th>
+                                <th class="p-2 border-b border-gray-200 dark:border-gray-700 min-w-[130px]">Category</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
@@ -464,6 +570,16 @@ new class extends Component
                                     </td>
                                     <td class="p-1">
                                         <x-ts-input wire:model="editEntryDetailsRow.{{ $index }}.wing_band" placeholder="Wing band" sm />
+                                    </td>
+                                    <td class="p-1">
+                                        <x-ts-select.styled 
+                                            wire:model="editEntryDetailsRow.{{ $index }}.category"
+                                            :request="route('api.cockfights.categories', ['screen_id' => 2])"
+                                            select="label:value|value:value"
+                                            :placeholders="[
+                                                'default' => 'Category',
+                                                'empty'   => 'No categories',
+                                            ]" sm />
                                     </td>
                                 </tr>
                             @endforeach
@@ -532,5 +648,9 @@ new class extends Component
             <x-ts-stats title="Schedule" :number="$schedule" />
        </div>
     </x-ts-slide>
+
+    <x-ts-dial lg>
+            <x-ts-dial.items icon="printer" label="Print Entries" wire:click="downloadEntriesPdf" />
+    </x-ts-dial>
     <x-ts-back-to-top lg/>
 </div>

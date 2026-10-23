@@ -439,19 +439,18 @@
         <table class="matches-table">
             <thead>
                 <tr>
-                    <th rowspan="2" style="width: 6%;">Fight #</th>
-                    <th colspan="3" class="th-left" style="width: 37%;">LEFT ENTRY</th>
-                    <th rowspan="2" style="width: 6%;">Gap</th>
-                    <th colspan="3" class="th-right" style="width: 37%;">RIGHT ENTRY</th>
-                    <th rowspan="2" style="width: 14%;">Time</th>
+                    <th rowspan="2" style="width: 7%;">Fight #</th>
+                    <th colspan="3" class="th-left" style="width: 43%;">LEFT ENTRY</th>
+                    <th rowspan="2" style="width: 7%;">Gap</th>
+                    <th colspan="3" class="th-right" style="width: 43%;">RIGHT ENTRY</th>
                 </tr>
                 <tr>
-                    <th class="th-left text-left" style="width: 21%;">Entry / Owner</th>
-                    <th class="th-left" style="width: 9%;">Wing Band</th>
-                    <th class="th-left" style="width: 7%;">Weight</th>
-                    <th class="th-right" style="width: 7%;">Weight</th>
-                    <th class="th-right" style="width: 9%;">Wing Band</th>
-                    <th class="th-right text-left" style="width: 21%;">Entry / Owner</th>
+                    <th class="th-left text-left" style="width: 25%;">Entry / Owner</th>
+                    <th class="th-left" style="width: 10%;">Wing Band</th>
+                    <th class="th-left" style="width: 8%;">Weight</th>
+                    <th class="th-right" style="width: 8%;">Weight</th>
+                    <th class="th-right" style="width: 10%;">Wing Band</th>
+                    <th class="th-right text-left" style="width: 25%;">Entry / Owner</th>
                 </tr>
             </thead>
             <tbody>
@@ -488,7 +487,6 @@
                                 <div class="owner-sub">{{ $fight['right_owner'] }} @if(!empty($fight['right_place'])) &bull; {{ $fight['right_place'] }} @endif</div>
                             @endif
                         </td>
-                        <td class="time-col">{{ $fight['start_time'] }}</td>
                     </tr>
                 @endforeach
             </tbody>

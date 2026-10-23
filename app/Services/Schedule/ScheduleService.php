@@ -172,6 +172,78 @@ class ScheduleService
         });
     }
 
+    public function moveFight(int $scheduleId, int $sourceFightNumber, int $targetFightNumber, string $mode = 'shift'): void
+    {
+        if ($sourceFightNumber === $targetFightNumber) {
+            throw new \Exception("Cannot move a fight to its current position.");
+        }
+
+        DB::transaction(function () use ($scheduleId, $sourceFightNumber, $targetFightNumber, $mode) {
+            $minFight = min($sourceFightNumber, $targetFightNumber);
+            $maxFight = max($sourceFightNumber, $targetFightNumber);
+
+            $slots = $this->schedDetail
+                ->where('schedule_id', $scheduleId)
+                ->whereBetween('fight_number', [$minFight, $maxFight])
+                ->lockForUpdate()
+                ->orderBy('fight_number', 'asc')
+                ->get()
+                ->keyBy('fight_number');
+
+            if (! isset($slots[$sourceFightNumber]) || ! isset($slots[$targetFightNumber])) {
+                throw new \Exception("One or both fight schedule entries were not found.");
+            }
+
+            $sourceSlot = $slots[$sourceFightNumber];
+            $targetSlot = $slots[$targetFightNumber];
+
+            if ($mode === 'direct' && is_null($targetSlot->match_id)) {
+                $targetSlot->update([
+                    'match_id'  => $sourceSlot->match_id,
+                    'highlight' => $sourceSlot->highlight,
+                ]);
+
+                $sourceSlot->update([
+                    'match_id'  => null,
+                    'highlight' => null,
+                ]);
+            } else {
+                $snapshot = [];
+                foreach ($slots as $fNum => $slot) {
+                    $snapshot[$fNum] = [
+                        'match_id'  => $slot->match_id,
+                        'highlight' => $slot->highlight,
+                    ];
+                }
+
+                $newState = [];
+                if ($sourceFightNumber < $targetFightNumber) {
+                    for ($i = $sourceFightNumber; $i < $targetFightNumber; $i++) {
+                        $newState[$i] = $snapshot[$i + 1];
+                    }
+                    $newState[$targetFightNumber] = $snapshot[$sourceFightNumber];
+                } else {
+                    $newState[$targetFightNumber] = $snapshot[$sourceFightNumber];
+                    for ($i = $targetFightNumber + 1; $i <= $sourceFightNumber; $i++) {
+                        $newState[$i] = $snapshot[$i - 1];
+                    }
+                }
+
+                foreach ($slots as $fNum => $slot) {
+                    if (isset($newState[$fNum])) {
+                        $slot->update([
+                            'match_id'  => $newState[$fNum]['match_id'],
+                            'highlight' => $newState[$fNum]['highlight'],
+                        ]);
+                    }
+                }
+            }
+
+            // Recalculate interval violations across all scheduled fights
+            $this->recalculateIntervalViolations($scheduleId);
+        });
+    }
+
     public function recalculateIntervalViolations(int $scheduleId): void
     {
         $schedule = $this->scheduleModel->findOrFail($scheduleId);
@@ -248,8 +320,8 @@ class ScheduleService
             $derbyId = $schedule->derby_id;
             $minInterval = max(1, (int) $schedule->min_interval);
 
-            // 1. Get all matched matches for this derby
-            $matches = $this->match
+            // 1. Get all matched fights for this derby
+            $allMatches = $this->match
                 ->with([
                     'matchLeft.entryDetail',
                     'matchRight.entryDetail',
@@ -259,20 +331,83 @@ class ScheduleService
                 ->orderBy('match_number', 'asc')
                 ->get();
 
-            if ($matches->isEmpty()) {
+            if ($allMatches->isEmpty()) {
                 throw new \Exception("No matched fights found for this derby. Please pair entries in Match Lineup first.");
             }
 
-            // 2. Ensure schedule details slots exist for all matches
+            // 2. Fetch existing schedule details
             $existingDetails = $this->schedDetail
                 ->where('schedule_id', $scheduleId)
+                ->with([
+                    'match.matchLeft.entryDetail',
+                    'match.matchRight.entryDetail',
+                ])
                 ->orderBy('fight_number', 'asc')
                 ->get();
 
-            $matchCount = $matches->count();
-            $existingCount = $existingDetails->count();
+            // 3. Separate fixed vs vacant slots (preserve existing manual assignments)
+            $fixedDetails = $existingDetails->filter(fn ($d) => ! is_null($d->match_id));
+            $fixedMatchIds = $fixedDetails->pluck('match_id')->all();
 
-            if ($existingCount < $matchCount) {
+            // Map entry fight history from fixed slots: entry_id => [fight_number, ...]
+            $fixedEntriesFights = [];
+            foreach ($fixedDetails as $detail) {
+                $leftId = $detail->match?->matchLeft?->entryDetail?->entry_id;
+                $rightId = $detail->match?->matchRight?->entryDetail?->entry_id;
+
+                if ($leftId) {
+                    $fixedEntriesFights[$leftId][] = (int) $detail->fight_number;
+                }
+                if ($rightId) {
+                    $fixedEntriesFights[$rightId][] = (int) $detail->fight_number;
+                }
+            }
+
+            // 4. Identify unassigned matches (exclude matches already assigned to fixed slots)
+            $unassignedMatches = $allMatches
+                ->reject(fn ($m) => in_array($m->id, $fixedMatchIds))
+                ->sortBy(function ($m) {
+                    $cat = strtoupper(trim(
+                        $m->matchLeft?->entryDetail?->category
+                        ?: ($m->matchLeft?->entryDetail?->entry?->category
+                        ?: ($m->matchRight?->entryDetail?->category
+                        ?: ($m->matchRight?->entryDetail?->entry?->category ?: 'COCK')))
+                    ));
+                    $p = match($cat) {
+                        'STAG 1' => 1,
+                        'STAG 2' => 2,
+                        'STAG' => 3,
+                        'BULLSTAG' => 4,
+                        'COCK' => 5,
+                        default => 6,
+                    };
+                    $wt = (int) ($m->matchLeft?->entryDetail?->weight ?? 0);
+                    return sprintf('%02d_%06d', $p, $wt);
+                })
+                ->values();
+
+            if ($unassignedMatches->isEmpty()) {
+                // All matches are already assigned to slots. Recalculate violations and return.
+                $this->recalculateIntervalViolations($scheduleId);
+
+                $violationCount = $this->schedDetail
+                    ->where('schedule_id', $scheduleId)
+                    ->where('highlight', 'red')
+                    ->count();
+
+                return [
+                    'total_scheduled' => 0,
+                    'violations'      => $violationCount,
+                    'min_interval'    => $minInterval,
+                ];
+            }
+
+            // 5. Vacant slots
+            $vacantDetails = $existingDetails->filter(fn ($d) => is_null($d->match_id))->values();
+            $neededSlots = $unassignedMatches->count() - $vacantDetails->count();
+
+            // If existing vacant slots are fewer than unassigned matches, append new slots sequentially
+            if ($neededSlots > 0) {
                 $gamePerHour = max(1, (int) ($schedule->game_per_hour ?: 4));
                 $secondsPerMatch = (int) round(3600 / $gamePerHour);
 
@@ -285,8 +420,10 @@ class ScheduleService
                     $startDate = $schedule->schedule_date ?: now()->toDateString();
                 }
 
+                $maxFn = (int) ($existingDetails->max('fight_number') ?? 0);
                 $newSlots = [];
-                for ($fn = $existingCount + 1; $fn <= $matchCount; $fn++) {
+                for ($i = 1; $i <= $neededSlots; $i++) {
+                    $fn = $maxFn + $i;
                     $newSlots[] = [
                         'schedule_id'  => $scheduleId,
                         'fight_number' => $fn,
@@ -299,15 +436,17 @@ class ScheduleService
                 }
                 $this->schedDetail->insert($newSlots);
 
+                // Reload details and vacant slots
                 $existingDetails = $this->schedDetail
                     ->where('schedule_id', $scheduleId)
                     ->orderBy('fight_number', 'asc')
                     ->get();
+                $vacantDetails = $existingDetails->filter(fn ($d) => is_null($d->match_id))->values();
             }
 
-            // 3. Prepare match items for solver
+            // 6. Prepare match items for solver
             $matchItems = [];
-            foreach ($matches as $match) {
+            foreach ($unassignedMatches as $match) {
                 $leftEntryId = $match->matchLeft?->entryDetail?->entry_id;
                 $rightEntryId = $match->matchRight?->entryDetail?->entry_id;
 
@@ -324,39 +463,42 @@ class ScheduleService
             }
 
             if (empty($matchItems)) {
-                throw new \Exception("Matched fights are missing entry details. Please verify match lineup.");
+                throw new \Exception("Unassigned matched fights are missing entry details. Please verify match lineup.");
             }
 
-            // 4. Run solver algorithm
-            $scheduledResult = $this->solveSchedule($matchItems, $minInterval);
+            // Vacant slot fight numbers to be filled (take only as many as unassigned matches)
+            $slotsToFill = $vacantDetails->take(count($matchItems))->pluck('fight_number')->map(fn ($n) => (int) $n)->all();
 
-            // 5. Update schedule details in DB
-            $violationCount = 0;
-            $scheduledCount = 0;
+            // 7. Solve schedule for vacant slots taking fixed slots into account
+            $assignmentResult = $this->solveVacantSlots($slotsToFill, $matchItems, $fixedEntriesFights, $minInterval);
 
-            foreach ($existingDetails as $detail) {
-                $fn = $detail->fight_number;
-                if (isset($scheduledResult[$fn])) {
-                    $assignment = $scheduledResult[$fn];
-                    $detail->update([
-                        'match_id'  => $assignment['match_id'],
-                        'highlight' => $assignment['highlight'],
-                    ]);
+            // 8. Update ONLY vacant slots in database (preserving all manual assignments)
+            $detailByFn = $existingDetails->keyBy('fight_number');
+            $placedCount = 0;
 
-                    if ($assignment['highlight'] === 'red') {
-                        $violationCount++;
+            foreach ($assignmentResult as $fightNum => $assignment) {
+                if (isset($detailByFn[$fightNum])) {
+                    $detail = $detailByFn[$fightNum];
+                    if (is_null($detail->match_id)) {
+                        $detail->update([
+                            'match_id'  => $assignment['match_id'],
+                            'highlight' => null,
+                        ]);
+                        $placedCount++;
                     }
-                    $scheduledCount++;
-                } else {
-                    $detail->update([
-                        'match_id'  => null,
-                        'highlight' => null,
-                    ]);
                 }
             }
 
+            // 9. Recalculate violations across ALL schedule details
+            $this->recalculateIntervalViolations($scheduleId);
+
+            $violationCount = $this->schedDetail
+                ->where('schedule_id', $scheduleId)
+                ->where('highlight', 'red')
+                ->count();
+
             return [
-                'total_scheduled' => $scheduledCount,
+                'total_scheduled' => $placedCount,
                 'violations'      => $violationCount,
                 'min_interval'    => $minInterval,
             ];
@@ -365,31 +507,34 @@ class ScheduleService
 
     public function solveSchedule(array $matches, int $minInterval): array
     {
+        $slots = range(1, count($matches));
+        return $this->solveVacantSlots($slots, $matches, [], $minInterval);
+    }
+
+    public function solveVacantSlots(array $vacantSlots, array $matches, array $fixedEntriesFights, int $minInterval): array
+    {
         $totalFights = count($matches);
-        if ($totalFights === 0) {
+        if ($totalFights === 0 || empty($vacantSlots)) {
             return [];
         }
 
         $bestSchedule = null;
         $bestViolations = PHP_INT_MAX;
+        $bestScore = -PHP_INT_MAX;
         $totalPasses = 50;
 
         for ($pass = 0; $pass <= $totalPasses; $pass++) {
             $isRandomized = ($pass > 0);
-            $schedule = $this->generateSingleSchedule($matches, $minInterval, $isRandomized);
+            $schedule = $this->generateSingleVacantSchedule($vacantSlots, $matches, $fixedEntriesFights, $minInterval, $isRandomized);
 
-            $violations = 0;
-            foreach ($schedule as $slot) {
-                if ($slot['highlight'] === 'red') {
-                    $violations++;
-                }
-            }
+            [$violations, $totalSpacingScore] = $this->evaluateScheduleQuality($schedule, $fixedEntriesFights, $minInterval);
 
-            if ($violations < $bestViolations) {
+            if ($violations < $bestViolations || ($violations === $bestViolations && $totalSpacingScore > $bestScore)) {
                 $bestViolations = $violations;
+                $bestScore = $totalSpacingScore;
                 $bestSchedule = $schedule;
 
-                if ($violations === 0) {
+                if ($violations === 0 && $pass >= 20) {
                     break;
                 }
             }
@@ -398,10 +543,16 @@ class ScheduleService
         return $bestSchedule ?: [];
     }
 
-    protected function generateSingleSchedule(array $matches, int $minInterval, bool $isRandomized = false): array
-    {
+    protected function generateSingleVacantSchedule(
+        array $vacantSlots,
+        array $matches,
+        array $fixedEntriesFights,
+        int $minInterval,
+        bool $isRandomized = false
+    ): array {
         $remainingMatches = $matches;
-        $totalFights = count($matches);
+        $slots = array_values($vacantSlots);
+        sort($slots);
 
         $entryRemaining = [];
         foreach ($remainingMatches as $m) {
@@ -409,10 +560,18 @@ class ScheduleService
             $entryRemaining[$m['right_entry_id']] = ($entryRemaining[$m['right_entry_id']] ?? 0) + 1;
         }
 
-        $lastFightSlot = [];
+        $currentFightsPerEntry = [];
+        foreach ($fixedEntriesFights as $entryId => $fights) {
+            $currentFightsPerEntry[$entryId] = $fights;
+        }
+
         $result = [];
 
-        for ($slot = 1; $slot <= $totalFights; $slot++) {
+        foreach ($slots as $slot) {
+            if (empty($remainingMatches)) {
+                break;
+            }
+
             $validCandidates = [];
             $violatingCandidates = [];
 
@@ -420,17 +579,30 @@ class ScheduleService
                 $leftId = $match['left_entry_id'];
                 $rightId = $match['right_entry_id'];
 
-                $leftLast = $lastFightSlot[$leftId] ?? null;
-                $rightLast = $lastFightSlot[$rightId] ?? null;
+                $leftFights = $currentFightsPerEntry[$leftId] ?? [];
+                $rightFights = $currentFightsPerEntry[$rightId] ?? [];
 
-                $leftGap = ($leftLast === null) ? 999999 : ($slot - $leftLast);
-                $rightGap = ($rightLast === null) ? 999999 : ($slot - $rightLast);
+                $leftMinGap = 999999;
+                foreach ($leftFights as $f) {
+                    $gap = abs($slot - $f);
+                    if ($gap < $leftMinGap) {
+                        $leftMinGap = $gap;
+                    }
+                }
 
-                $leftValid = ($leftLast === null) || ($leftGap >= $minInterval);
-                $rightValid = ($rightLast === null) || ($rightGap >= $minInterval);
+                $rightMinGap = 999999;
+                foreach ($rightFights as $f) {
+                    $gap = abs($slot - $f);
+                    if ($gap < $rightMinGap) {
+                        $rightMinGap = $gap;
+                    }
+                }
 
-                $minGap = min($leftGap, $rightGap);
-                $sumGap = $leftGap + $rightGap;
+                $leftValid = ($leftMinGap >= $minInterval);
+                $rightValid = ($rightMinGap >= $minInterval);
+
+                $minGap = min($leftMinGap, $rightMinGap);
+                $sumGap = $leftMinGap + $rightMinGap;
                 $sumRemaining = ($entryRemaining[$leftId] ?? 0) + ($entryRemaining[$rightId] ?? 0);
                 $maxRemaining = max($entryRemaining[$leftId] ?? 0, $entryRemaining[$rightId] ?? 0);
 
@@ -501,16 +673,18 @@ class ScheduleService
             }
 
             $result[$slot] = [
-                'fight_number' => $slot,
-                'match_id'     => $chosenMatch['match_id'],
-                'highlight'    => $isViolating ? 'red' : null,
+                'fight_number'   => $slot,
+                'match_id'       => $chosenMatch['match_id'],
+                'left_entry_id'  => $chosenMatch['left_entry_id'],
+                'right_entry_id' => $chosenMatch['right_entry_id'],
+                'highlight'      => $isViolating ? 'red' : null,
             ];
 
             $leftId = $chosenMatch['left_entry_id'];
             $rightId = $chosenMatch['right_entry_id'];
 
-            $lastFightSlot[$leftId] = $slot;
-            $lastFightSlot[$rightId] = $slot;
+            $currentFightsPerEntry[$leftId][] = $slot;
+            $currentFightsPerEntry[$rightId][] = $slot;
 
             $entryRemaining[$leftId] = max(0, ($entryRemaining[$leftId] ?? 1) - 1);
             $entryRemaining[$rightId] = max(0, ($entryRemaining[$rightId] ?? 1) - 1);
@@ -520,6 +694,39 @@ class ScheduleService
         }
 
         return $result;
+    }
+
+    protected function evaluateScheduleQuality(array $schedule, array $fixedEntriesFights, int $minInterval): array
+    {
+        $allFightsPerEntry = [];
+        foreach ($fixedEntriesFights as $entryId => $fights) {
+            $allFightsPerEntry[$entryId] = $fights;
+        }
+
+        foreach ($schedule as $slot) {
+            $allFightsPerEntry[$slot['left_entry_id']][] = $slot['fight_number'];
+            $allFightsPerEntry[$slot['right_entry_id']][] = $slot['fight_number'];
+        }
+
+        $violations = 0;
+        $totalSpacingScore = 0;
+
+        foreach ($allFightsPerEntry as $fights) {
+            if (count($fights) < 2) {
+                continue;
+            }
+            sort($fights);
+            $cnt = count($fights);
+            for ($i = 0; $i < $cnt - 1; $i++) {
+                $gap = $fights[$i + 1] - $fights[$i];
+                if ($gap < $minInterval) {
+                    $violations++;
+                }
+                $totalSpacingScore += min($gap, 20);
+            }
+        }
+
+        return [$violations, $totalSpacingScore];
     }
 
     public function getIndividualScheduleData(int $scheduleId, ?int $entryId = null): array
@@ -578,24 +785,25 @@ class ScheduleService
         }
 
         $entriesData = $entries->map(function ($entry) use ($detailFightsMap) {
-            $cocks = $entry->entryDetails->map(function ($detail) use ($detailFightsMap) {
+            $cocks = $entry->entryDetails->values()->map(function ($detail, $index) use ($detailFightsMap, $entry) {
                 $fightInfo = $detailFightsMap[$detail->id] ?? null;
                 return [
                     'id'           => $detail->id,
+                    'entry_no'     => $index + 1,
                     'fight_number' => $fightInfo['fight_number'] ?? null,
                     'start_time'   => $fightInfo['start_time'] ?? '-',
                     'start_date'   => $fightInfo['start_date'] ?? null,
                     'weight'       => $detail->weight ?: '-',
                     'wing_band'    => $detail->wing_band ?: '-',
+                    'category'     => !empty($detail->category) ? $detail->category : ($entry->category ?: '-'),
                     'leg_band'     => $detail->leg_band ?? '',
                 ];
-            })->sortBy(function ($cock) {
-                return $cock['fight_number'] !== null ? (int) $cock['fight_number'] : 999999;
-            })->values()->toArray();
+            })->sortBy('entry_no')->values()->toArray();
 
             return [
                 'entry_id'      => $entry->id,
                 'entry_name'    => $entry->entry_name,
+                'category'      => $entry->category ?? '-',
                 'owner'         => $entry->owner,
                 'place'         => $entry->place,
                 'total_entries' => count($cocks),
@@ -713,6 +921,71 @@ class ScheduleService
             ],
             'generated_at' => Carbon::now()->format('F d, Y h:i A'),
             'fights'       => $fights,
+        ];
+    }
+
+    public function getBlankScheduleExportData(int $scheduleId): array
+    {
+        $schedule = $this->scheduleModel
+            ->with([
+                'derby.type',
+                'derby.preparedBy',
+                'derby.entries',
+                'scheduleDetails' => function ($query) {
+                    $query->orderBy('fight_number', 'asc');
+                },
+            ])
+            ->findOrFail($scheduleId);
+
+        $derby = $schedule->derby;
+
+        $fights = $schedule->scheduleDetails->map(function ($detail) {
+            return [
+                'fight_number'       => $detail->fight_number,
+                'match_id'           => null,
+                'match_no'           => '',
+                'start_time'         => $detail->start_time ? Carbon::parse($detail->start_time)->format('h:i A') : '-',
+                'start_date'         => $detail->start_date ? Carbon::parse($detail->start_date)->format('M d, Y') : null,
+                'highlight'          => null,
+                'remarks'            => '',
+                'left_entry_name'    => '',
+                'left_owner'         => '',
+                'left_place'         => '',
+                'left_wing_band'     => '',
+                'left_weight'        => '',
+                'right_entry_name'   => '',
+                'right_owner'        => '',
+                'right_place'        => '',
+                'right_wing_band'    => '',
+                'right_weight'       => '',
+                'weight_gap'         => '',
+            ];
+        })->toArray();
+
+        return [
+            'schedule' => [
+                'id'            => $schedule->id,
+                'reference'     => $schedule->reference,
+                'date'          => $schedule->schedule_date ? Carbon::parse($schedule->schedule_date)->format('F d, Y') : 'N/A',
+                'time'          => $schedule->schedule_time ? Carbon::parse($schedule->schedule_time)->format('h:i A') : 'N/A',
+                'game_per_hour' => $schedule->game_per_hour,
+                'min_interval'  => $schedule->min_interval,
+                'remarks'       => $schedule->remarks,
+                'status'        => $schedule->status,
+                'total_fights'  => count($fights),
+            ],
+            'derby' => [
+                'id'            => $derby?->id,
+                'title'         => $derby?->title ?? 'Derby Event',
+                'description'   => $derby?->description,
+                'type'          => $derby?->type?->value ?? 'N/A',
+                'max_entry'     => $derby?->max_entry ?? 0,
+                'prepared_by'   => $derby?->preparedBy?->name ?? 'N/A',
+                'total_entries' => $derby?->entries?->count() ?? 0,
+            ],
+            'generated_at' => Carbon::now()->format('F d, Y h:i A'),
+            'fights'       => $fights,
+            'is_blank'     => true,
         ];
     }
 

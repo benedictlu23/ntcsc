@@ -80,6 +80,7 @@ new class extends Component
     public function createDerbyAction()
     {
         $validated = $this->validate();
+        $this->derbyFormModal = false;
         $this->dialog()
         ->question('Save Derby?', 'Are you sure to save this derby?')
         ->confirm(

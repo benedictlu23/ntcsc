@@ -17,6 +17,7 @@ class Entry extends Model
         'entry_name',
         'owner',
         'place',
+        'category',
         'created_by',
         'status',
     ];

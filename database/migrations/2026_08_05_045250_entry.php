@@ -16,6 +16,7 @@ return new class extends Migration
             $table->string('entry_name');
             $table->string('owner');
             $table->text('place')->nullable();
+            $table->string('category')->nullable();
             $table->enum('status', ['ACTIVE', 'INACTIVE'])->default('ACTIVE');
             $table->unsignedBigInteger('derby_id');
             $table->unsignedBigInteger('created_by');

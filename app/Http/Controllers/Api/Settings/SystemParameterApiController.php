@@ -16,4 +16,10 @@ class SystemParameterApiController extends Controller
         $employees = SystemParameter::where('key', 'DERBY_TYPE')->where('status', 'ACTIVE')->where('screen_id', 1)->get();
         return response()->json($employees);
     }
+
+    public function getCockfightCategories()
+    {
+        $categories = SystemParameter::where('key', 'CATEGORY')->where('status', 'ACTIVE')->where('screen_id', 2)->get();
+        return response()->json($categories);
+    }
 }

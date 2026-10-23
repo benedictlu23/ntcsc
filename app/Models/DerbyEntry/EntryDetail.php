@@ -15,6 +15,7 @@ class EntryDetail extends Model
         'entry_id',
         'weight',
         'wing_band',
+        'category',
     ];
 
     public function entry()

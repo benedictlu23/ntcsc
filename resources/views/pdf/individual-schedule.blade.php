@@ -157,7 +157,11 @@
         .program-table th.col-entry {
             text-align: left;
             padding-left: 8px;
-            width: 44%;
+            width: 36%;
+        }
+
+        .program-table th.col-cat {
+            width: 12%;
         }
 
         .program-table th.col-fn {
@@ -165,11 +169,11 @@
         }
 
         .program-table th.col-wt {
-            width: 15%;
+            width: 14%;
         }
 
         .program-table th.col-wb {
-            width: 17%;
+            width: 14%;
         }
 
         .program-table th.col-lb {
@@ -322,6 +326,7 @@
             <thead>
                 <tr>
                     <th class="col-entry">ENTRY NAME</th>
+                    <th class="col-cat">CATEGORY</th>
                     <th class="col-fn">FN</th>
                     <th class="col-wt">WT.</th>
                     <th class="col-wb">WB</th>
@@ -349,6 +354,9 @@
                                         @endif
                                     </td>
                                 @endif
+                                <td style="text-align: center; vertical-align: middle; font-size: 8.5px; font-weight: 700; color: #1e3a8a; border-right: 1px solid #cbd5e1;">
+                                    {{ strtoupper($cock['category'] ?? '-') }}
+                                </td>
                                 <td class="cell-fn">{{ $cock['fight_number'] ?? '-' }}</td>
                                 <td class="cell-wt">{{ $cock['weight'] ?? '-' }}</td>
                                 <td class="cell-wb">{{ $cock['wing_band'] ?? '-' }}</td>
@@ -365,6 +373,9 @@
                                         @if(!empty($entry['place'])) &bull; {{ $entry['place'] }} @endif
                                     </div>
                                 @endif
+                            </td>
+                            <td style="text-align: center; vertical-align: middle; font-weight: 800; color: #1e3a8a;">
+                                {{ strtoupper($entry['category'] ?? '-') }}
                             </td>
                             <td class="cell-fn">-</td>
                             <td class="cell-wt">-</td>

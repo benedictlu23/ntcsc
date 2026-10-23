@@ -11,6 +11,7 @@ Route::get('/user', function (Request $request) {
 
 // Derby API SCREEN
 Route::get('/derby/active-derby-types', [SystemParameterApiController::class, 'getActiveDerbyTypes'])->name('api.active.derby-types');
+Route::get('/cockfights/categories', [SystemParameterApiController::class, 'getCockfightCategories'])->name('api.cockfights.categories'); 
 
 
 // ENTRIES API SCREEN

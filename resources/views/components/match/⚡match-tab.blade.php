@@ -37,6 +37,7 @@ new class extends Component
         $selectedEntryName,
         $remarks,
         $selectedMatchId,
+        $categoryFilter = null,
         $entryId;
 
     public function selectEntry(string $entryName, int $id): void
@@ -50,9 +51,15 @@ new class extends Component
         $this->resetPage('availablePage');
     }
 
+    public function updatedCategoryFilter(): void
+    {
+        $this->resetPage('availablePage');
+    }
+
     public function updatedDerbyId($value): void
     {
         $this->entryId = null;
+        $this->categoryFilter = null;
         $this->selectedEntryName = null;
         $this->selectedEntryDtlId = null;
         $this->resetPage('availablePage');
@@ -202,6 +209,7 @@ new class extends Component
         return [
             'poolEntriesHeader' => [
                 ['index' => 'entry_name', 'label' => 'entry name', 'sortable' => false],
+                ['index' => 'category', 'label' => 'category'],
                 ['index' => 'owner', 'label' => 'owner', 'sortable' => false],
                 ['index' => 'place', 'label' => 'place', 'sortable' => false],
                 ['index' => 'wing_band', 'label' => 'wing band'],
@@ -250,11 +258,13 @@ new class extends Component
                 'match_no'    => $match->match_number,
                 'entry_1_id'  => $left?->entry_dtl_id,
                 'entry_1'     => $left ? "{$left->entryDetail?->entry?->entry_name} ({$left->entryDetail?->entry?->owner})" : '',
+                'category_1'  => $left?->entryDetail?->category ?: ($left?->entryDetail?->entry?->category ?: ''),
                 'weight_1'    => $leftWeight,
                 'wing_band_1' => $left?->entryDetail?->wing_band ?? '-',
                 'weight_gap'  => $gap,
                 'entry_2_id'  => $right?->entry_dtl_id,
                 'entry_2'     => $right ? "{$right->entryDetail?->entry?->entry_name} ({$right->entryDetail?->entry?->owner})" : '',
+                'category_2'  => $right?->entryDetail?->category ?: ($right?->entryDetail?->entry?->category ?: ''),
                 'weight_2'    => $rightWeight,
                 'wing_band_2' => $right?->entryDetail?->wing_band ?? '-',
                 'status'      => $match->status,
@@ -272,14 +282,27 @@ new class extends Component
             ]);
         }
 
-        return EntryDetail::query()
+        $sortColumn = $this->sort['column'] ?? 'weight';
+        $sortDirection = $this->sort['direction'] ?? 'asc';
+
+        $query = EntryDetail::query()
             ->with('entry')
             ->whereHas('entry', fn ($query) => $query->where('derby_id', $this->derbyId))
             ->when($this->entryId, fn ($query) => $query->where('entry_id', $this->entryId))
+            ->when($this->categoryFilter, fn ($query) => $query->where('category', $this->categoryFilter))
             ->where('weight', '!=', '')
-            ->whereDoesntHave('matchDetails')
-            ->orderBy(...array_values($this->sort))
-            ->paginate($this->quantity ?? 25, ['*'], 'availablePage');
+            ->whereDoesntHave('matchDetails');
+
+        if ($sortColumn === 'category') {
+            $query->orderBy('category', $sortDirection)
+                  ->orderByRaw('CAST(weight AS UNSIGNED) ASC');
+        } elseif ($sortColumn === 'weight') {
+            $query->orderByRaw('CAST(weight AS UNSIGNED) ' . $sortDirection);
+        } else {
+            $query->orderBy($sortColumn, $sortDirection);
+        }
+
+        return $query->paginate($this->quantity ?? 25, ['*'], 'availablePage');
     }
 };
 ?>
@@ -309,7 +332,23 @@ new class extends Component
                         <span class="font-bold text-gray-700 dark:text-gray-300 whitespace-nowrap text-xs sm:text-sm">#{{ $row['match_no'] }}</span>
                     @endinteract
                     @interact('column_entry_1', $row)
-                        <span class="font-medium text-xs sm:text-sm whitespace-nowrap">{{ $row['entry_1'] }}</span>
+                        <div class="flex items-center gap-1.5 whitespace-nowrap">
+                            @if(!empty($row['category_1']))
+                                @php
+                                    $c1 = strtoupper($row['category_1']);
+                                    $b1 = match($c1) {
+                                        'COCK' => 'bg-blue-100 text-blue-700 border-blue-200',
+                                        'STAG 1' => 'bg-purple-100 text-purple-700 border-purple-200',
+                                        'STAG 2' => 'bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200',
+                                        'STAG' => 'bg-purple-100 text-purple-700 border-purple-200',
+                                        'BULLSTAG' => 'bg-amber-100 text-amber-700 border-amber-200',
+                                        default => 'bg-gray-100 text-gray-700 border-gray-200',
+                                    };
+                                @endphp
+                                <span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold border {{ $b1 }}">{{ $c1 }}</span>
+                            @endif
+                            <span class="font-medium text-xs sm:text-sm">{{ $row['entry_1'] }}</span>
+                        </div>
                     @endinteract
                     @interact('column_wing_band_1', $row)
                         <span class="text-xs sm:text-sm whitespace-nowrap">{{ $row['wing_band_1'] }}</span>
@@ -318,7 +357,23 @@ new class extends Component
                         <span class="font-semibold text-xs sm:text-sm whitespace-nowrap">{{ $row['weight_1'] }}</span>
                     @endinteract
                     @interact('column_entry_2', $row)
-                        <span class="font-medium text-xs sm:text-sm whitespace-nowrap">{{ $row['entry_2'] }}</span>
+                        <div class="flex items-center gap-1.5 whitespace-nowrap">
+                            @if(!empty($row['category_2']))
+                                @php
+                                    $c2 = strtoupper($row['category_2']);
+                                    $b2 = match($c2) {
+                                        'COCK' => 'bg-blue-100 text-blue-700 border-blue-200',
+                                        'STAG 1' => 'bg-purple-100 text-purple-700 border-purple-200',
+                                        'STAG 2' => 'bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200',
+                                        'STAG' => 'bg-purple-100 text-purple-700 border-purple-200',
+                                        'BULLSTAG' => 'bg-amber-100 text-amber-700 border-amber-200',
+                                        default => 'bg-gray-100 text-gray-700 border-gray-200',
+                                    };
+                                @endphp
+                                <span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold border {{ $b2 }}">{{ $c2 }}</span>
+                            @endif
+                            <span class="font-medium text-xs sm:text-sm">{{ $row['entry_2'] }}</span>
+                        </div>
                     @endinteract
                     @interact('column_wing_band_2', $row)
                         <span class="text-xs sm:text-sm whitespace-nowrap">{{ $row['wing_band_2'] }}</span>
@@ -374,32 +429,69 @@ new class extends Component
                 <x-slot:header>
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 w-full">
                         <h3 class="font-semibold text-gray-800 dark:text-gray-200">Available entries</h3>
-                        <div class="w-full sm:w-72">
-                            <x-ts-select.styled
-                                wire:key="select-entries-{{ $derbyId }}"
-                                :request="[
-                                    'url' => route('api.derby.entries'),
-                                    'params' => ['derby_id' => $derbyId],
-                                ]"
-                                wire:model.live="entryId"
-                                select="label:entry_name|value:id|description:owner"
-                                :placeholders="[
-                                    'default' => 'Search entry name (optional)',
-                                    'empty'   => 'No data',
-                                ]" />
+                        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+                            <div class="w-full sm:w-40">
+                                <x-ts-select.styled
+                                    wire:key="select-cat-filter-{{ $derbyId }}"
+                                    wire:model.live="categoryFilter"
+                                    :options="[
+                                        ['label' => 'All Categories', 'value' => ''],
+                                        ['label' => 'COCK', 'value' => 'COCK'],
+                                        ['label' => 'STAG 1', 'value' => 'STAG 1'],
+                                        ['label' => 'STAG 2', 'value' => 'STAG 2'],
+                                        ['label' => 'BULLSTAG', 'value' => 'BULLSTAG'],
+                                    ]"
+                                    select="label:label|value:value"
+                                    :placeholders="['default' => 'Filter Category']" 
+                                />
+                            </div>
+                            <div class="w-full sm:w-72">
+                                <x-ts-select.styled
+                                    wire:key="select-entries-{{ $derbyId }}"
+                                    :request="[
+                                        'url' => route('api.derby.entries'),
+                                        'params' => ['derby_id' => $derbyId],
+                                    ]"
+                                    wire:model.live="entryId"
+                                    select="label:entry_name|value:id|description:owner"
+                                    :placeholders="[
+                                        'default' => 'Search entry name (optional)',
+                                        'empty'   => 'No data',
+                                    ]" />
+                            </div>
                         </div>
                     </div>
                 </x-slot:header>
                 <div class="table-responsive-wrapper">
                     <x-ts-table :headers="$poolEntriesHeader" :rows="$this->availableEntries" striped :$sort paginate compact>
-                        @interact('column_place', $row)
-                            <div class="flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm text-gray-600 dark:text-gray-400">
-                                {{ $row->entry?->place }}
-                            </div>
-                        @endinteract
                         @interact('column_entry_name', $row)
                             <div class="flex items-center gap-2 whitespace-nowrap font-semibold text-xs sm:text-sm">
                                 {{ $row->entry?->entry_name }}
+                            </div>
+                        @endinteract
+                        @interact('column_category', $row)
+                            @php
+                                $cat = strtoupper($row->category ?? $row->entry?->category ?? '');
+                                $badgeClass = match($cat) {
+                                    'COCK' => 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800',
+                                    'STAG 1' => 'bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800',
+                                    'STAG 2' => 'bg-fuchsia-100 text-fuchsia-800 border-fuchsia-200 dark:bg-fuchsia-950/60 dark:text-fuchsia-300 dark:border-fuchsia-800',
+                                    'STAG' => 'bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800',
+                                    'BULLSTAG' => 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800',
+                                    default => 'bg-gray-100 text-gray-700 border-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700',
+                                };
+                            @endphp
+                            @if($cat)
+                                <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold border {{ $badgeClass }}">
+                                    {{ $cat }}
+                                </span>
+                            @else
+                                <span class="text-xs text-gray-400 italic">-</span>
+                            @endif
+                        @endinteract
+                        @interact('column_place', $row)
+                            <div class="flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm text-gray-600 dark:text-gray-400">
+                                {{ $row->entry?->place }}
                             </div>
                         @endinteract
                         @interact('column_owner', $row)
