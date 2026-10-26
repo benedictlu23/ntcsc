@@ -2,9 +2,14 @@
 
 namespace App\Models\DerbyMatchUp;
 
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use App\Models\Derby\Derby;
 use App\Models\DerbySchedule\ScheduleDetail;
+use App\Models\Scoring\DerbyResult;
+use App\Models\Scoring\DerbyResultLog;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class MatchUp extends Model
 {
@@ -15,6 +20,11 @@ class MatchUp extends Model
         'remarks',
         'status',
     ];
+
+    public function derby(): BelongsTo
+    {
+        return $this->belongsTo(Derby::class, 'derby_id');
+    }
 
     public function matchDetails()
     {
@@ -38,6 +48,16 @@ class MatchUp extends Model
         return $this->hasMany(ScheduleDetail::class, 'match_id');
     }
 
+    public function result(): HasOne
+    {
+        return $this->hasOne(DerbyResult::class, 'match_id');
+    }
+
+    public function resultLogs(): HasMany
+    {
+        return $this->hasMany(DerbyResultLog::class, 'match_id');
+    }
+
     /**
      * Check if the LEFT slot is taken.
      */
@@ -56,7 +76,7 @@ class MatchUp extends Model
 
     /**
      * Determine if the LEFT button should be disabled.
-     * 
+     *
      * Logic: Disable LEFT if:
      * 1. LEFT is already occupied.
      * 2. OR the match is full (MATCHED).

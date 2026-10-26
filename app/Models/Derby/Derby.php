@@ -2,12 +2,16 @@
 
 namespace App\Models\Derby;
 
-use Illuminate\Database\Eloquent\Model;
-use App\Models\Settings\SystemParameter;
-use App\Models\User;
 use App\Models\DerbyEntry\Entry;
 use App\Models\DerbyMatchUp\MatchUp;
-
+use App\Models\Scoring\DerbyResult;
+use App\Models\Scoring\DerbyScoringRule;
+use App\Models\Settings\SystemParameter;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Derby extends Model
 {
@@ -26,21 +30,33 @@ class Derby extends Model
         'created_by',
     ];
 
-
-    public function type()
+    public function type(): BelongsTo
     {
         return $this->belongsTo(SystemParameter::class, 'type_id');
     }
-    public function preparedBy()
+
+    public function preparedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }
-    public function entries()
+
+    public function entries(): HasMany
     {
         return $this->hasMany(Entry::class, 'derby_id');
     }
-    public function matches()
+
+    public function matches(): HasMany
     {
         return $this->hasMany(MatchUp::class, 'derby_id');
+    }
+
+    public function scoringRule(): HasOne
+    {
+        return $this->hasOne(DerbyScoringRule::class, 'derby_id');
+    }
+
+    public function results(): HasMany
+    {
+        return $this->hasMany(DerbyResult::class, 'derby_id');
     }
 }

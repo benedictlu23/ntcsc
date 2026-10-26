@@ -2,6 +2,7 @@
 
 use Livewire\Component;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\On;
 use TallStackUi\Traits\Interactions;
 use App\Models\Derby\Derby;
 use App\Models\DerbySchedule\Schedule;
@@ -41,6 +42,12 @@ new class extends Component
     public ?int $moveSourceFightNumber = null;
     public ?int $moveTargetFightNumber = null;
     public string $moveMode = 'shift';
+
+    #[On('match-result-updated')]
+    public function onResultUpdated(): void
+    {
+        // Triggers reactive refresh of computed properties
+    }
 
     public function mount($id)
     {
@@ -517,6 +524,7 @@ new class extends Component
             ->with([
                 'match.matchLeft.entryDetail.entry',
                 'match.matchRight.entryDetail.entry',
+                'match.result',
             ])
             ->where('schedule_id', $this->sched_id)
             ->orderBy('fight_number', 'asc')
@@ -700,16 +708,66 @@ new class extends Component
                             };
                         @endphp
                         @if($badgeClass)
-                            <div class="flex items-center whitespace-nowrap">
+                            <div class="flex items-center gap-1.5 whitespace-nowrap">
                                 <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-bold border {{ $badgeClass }}" @if($hl === 'red') title="Interval forced / violation" @endif>
                                     @if($hl === 'red')
                                         <x-ts-icon icon="exclamation-triangle" class="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
                                     @endif
                                     #{{ $row->fight_number }}
                                 </span>
+                                @if($row->match?->result)
+                                    @php
+                                        $res = $row->match->result;
+                                        $resBadge = match($res->winning_position) {
+                                            'LEFT' => 'bg-emerald-600 text-white',
+                                            'RIGHT' => 'bg-sky-600 text-white',
+                                            'DRAW' => 'bg-amber-500 text-white',
+                                            'NO_CONTEST' => 'bg-gray-600 text-white',
+                                            'CANCELLED' => 'bg-red-600 text-white',
+                                            default => 'bg-gray-500 text-white',
+                                        };
+                                        $posLabel = match($res->winning_position) {
+                                            'LEFT' => 'L',
+                                            'RIGHT' => 'R',
+                                            'DRAW' => 'DRAW',
+                                            'NO_CONTEST' => 'NC',
+                                            'CANCELLED' => 'CAN',
+                                            default => '?',
+                                        };
+                                    @endphp
+                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-black {{ $resBadge }}" title="{{ $res->status }}: {{ $res->winning_position }}">
+                                        {{ $posLabel }}
+                                    </span>
+                                @endif
                             </div>
                         @else
-                            <span class="font-bold text-gray-700 dark:text-gray-300 text-xs sm:text-sm whitespace-nowrap">#{{ $row->fight_number }}</span>
+                            <div class="flex items-center gap-1.5 whitespace-nowrap">
+                                <span class="font-bold text-gray-700 dark:text-gray-300 text-xs sm:text-sm">#{{ $row->fight_number }}</span>
+                                @if($row->match?->result)
+                                    @php
+                                        $res = $row->match->result;
+                                        $resBadge = match($res->winning_position) {
+                                            'LEFT' => 'bg-emerald-600 text-white',
+                                            'RIGHT' => 'bg-sky-600 text-white',
+                                            'DRAW' => 'bg-amber-500 text-white',
+                                            'NO_CONTEST' => 'bg-gray-600 text-white',
+                                            'CANCELLED' => 'bg-red-600 text-white',
+                                            default => 'bg-gray-500 text-white',
+                                        };
+                                        $posLabel = match($res->winning_position) {
+                                            'LEFT' => 'L',
+                                            'RIGHT' => 'R',
+                                            'DRAW' => 'DRAW',
+                                            'NO_CONTEST' => 'NC',
+                                            'CANCELLED' => 'CAN',
+                                            default => '?',
+                                        };
+                                    @endphp
+                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-black {{ $resBadge }}" title="{{ $res->status }}: {{ $res->winning_position }}">
+                                        {{ $posLabel }}
+                                    </span>
+                                @endif
+                            </div>
                         @endif
                     @endinteract
                     @interact('column_entry_1', $row)
@@ -753,6 +811,9 @@ new class extends Component
                     @endinteract
                     @interact('column_action', $row)
                         <x-ts-dropdown icon="ellipsis-vertical" static sm width="xs">
+                            @if($row->match_id)
+                                <x-ts-dropdown.items text="Score / Result" icon="trophy" wire:click="$dispatch('open-match-result-modal', { matchId: {{ $row->match_id }} })" />
+                            @endif
                             <x-ts-dropdown.items text="Swap" separator icon="arrow-path-rounded-square" wire:click="openSwapModal({{ $row->fight_number }})" />
                             <x-ts-dropdown.items text="Move" separator icon="arrows-up-down" wire:click="openMoveModal({{ $row->fight_number }})" />
                             <x-ts-dropdown.items text="Remove from schedule" separator icon="trash" wire:click="removeScheduledEntryAction({{ $row->fight_number }}, {{ $row->match_id }})" />
@@ -1290,6 +1351,7 @@ new class extends Component
     </x-ts-modal>
 
     <x-ts-dial lg>
+        <x-ts-dial.items icon="cog-6-tooth" label="Scoring Rules" wire:click="$dispatch('open-scoring-rules-modal', { derbyId: {{ $derby_id }} })" />
         <x-ts-dial.items icon="arrow-down-on-square" label="Add schedule entry" wire:click="$toggle('showMatchModal')" />
         <x-ts-dial.items icon="bolt" label="Autofill schedule" wire:click="autofillScheduleAction" />
         <x-ts-dial.items icon="document" label="Export individual" wire:click="downloadPdf" />
@@ -1297,4 +1359,8 @@ new class extends Component
         <x-ts-dial.items icon="printer" label="Print Empty Match Schedule" wire:click="downloadBlankSchedulePdf" />
         <x-ts-dial.items icon="arrow-path" label="Reset" wire:click="resetScheduleAction" />
     </x-ts-dial>
+
+    {{-- Scoring Modals --}}
+    <livewire:scoring.match-result-modal />
+    <livewire:scoring.scoring-rules-modal />
 </div>

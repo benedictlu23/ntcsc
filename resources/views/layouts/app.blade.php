@@ -64,6 +64,9 @@
                 <x-ts-side-bar.item text="Entries" icon="ticket" :route="route('entries-tab')" />
                 <x-ts-side-bar.item text="Match-ups" icon="users" :route="route('match-tab')" />
                 <x-ts-side-bar.item text="Schedule" icon="clock" :route="route('schedule-summary')" />
+                <x-ts-side-bar.item text="Scoring" icon="presentation-chart-bar" :route="route('scoring-dashboard')" />
+                <x-ts-side-bar.item text="Standings" icon="chart-bar" :route="route('standings-tab')" />
+                <x-ts-side-bar.item text="Gallera Monitor" icon="tv" :route="route('gallera-monitor')" />
                 <x-ts-side-bar.item text="Users" icon="key" :route="route('users.index')" />
                 {{-- <x-ts-side-bar.item text="Welcome Page" icon="arrow-uturn-left" :route="route('welcome')" /> --}}
             </x-ts-side-bar>

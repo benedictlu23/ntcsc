@@ -28,7 +28,8 @@ description: >
 | **Auth** | Laravel Breeze (session) + Sanctum (API tokens) | Session driver: `database` |
 | **PDF** | Spatie Laravel PDF + Browsershot + Puppeteer | For schedule/entry exports |
 | **Queue** | Database driver | `QUEUE_CONNECTION=database` |
-| **Dev Command** | `composer dev` | Runs `artisan serve`, `queue:listen`, `npm run dev` concurrently |
+| **Broadcasting** | Laravel Reverb + Laravel Echo | WebSocket real-time broadcast engine (`laravel/reverb ^1.12`) |
+| **Dev Command** | `composer dev` | Runs `artisan serve`, `queue:listen`, `npm run dev`, `reverb:start` concurrently |
 | **Testing** | Pest `^5.0` | With parallel and PHPStan `larastan/larastan ^3.1` |
 | **Code Style** | Laravel Pint | Config in `pint.json` |
 
@@ -55,6 +56,8 @@ ntcsc/
 │   │   │   │   ├── AuthenticatedSessionController.php   # Session login/logout (Breeze)
 │   │   │   │   └── RegisteredUserController.php         # Registration (Breeze)
 │   │   │   ├── AuthController.php                       # API token login/logout (Sanctum)
+│   │   │   ├── Scoring/
+│   │   │   │   └── DerbyScoringPdfController.php        # PDF export (standings & match results)
 │   │   │   └── Api/
 │   │   │       ├── DerbyApiController.php               # GET active derby, derby entries
 │   │   │       └── Settings/
@@ -85,6 +88,10 @@ ntcsc/
 │   │   ├── DerbySchedule/
 │   │   │   ├── Schedule.php                             # Schedule header (date, time, game_per_hour, min_interval)
 │   │   │   └── ScheduleDetail.php                       # Individual fight slot in a schedule
+│   │   ├── Scoring/
+│   │   │   ├── DerbyScoringRule.php                     # Derby scoring configuration & lock state
+│   │   │   ├── DerbyResult.php                          # Official match result & fight status
+│   │   │   └── DerbyResultLog.php                       # Immutable audit log for result actions
 │   │   └── Settings/
 │   │       └── SystemParameter.php                      # Key-value config (derby types, categories)
 │   ├── Providers/
@@ -96,10 +103,13 @@ ntcsc/
 │   │   │   └── EntryService.php                         # Create/update entry + details + audit log
 │   │   ├── Match/
 │   │   │   └── MatchService.php                         # addToLeft/Right, backToLineup, swapPosition, validation
-│   │   └── Schedule/
-│   │       └── ScheduleService.php                      # Create, autofill (solver), swap fights, move fights, set color,
-│   │                                                    #   reset, cancel, recalculate interval violations,
-│   │                                                    #   schedule/individual/blank export data, removeFromScheduleEntry
+│   │   ├── Schedule/
+│   │   │   └── ScheduleService.php                      # Create, autofill (solver), swap fights, move fights, set color,
+│   │   │                                                #   reset, cancel, recalculate interval violations,
+│   │   │                                                #   schedule/individual/blank export data, removeFromScheduleEntry
+│   │   └── Scoring/
+│   │       └── DerbyScoringService.php                  # Points calculation, standings engine, result recording,
+│   │                                                    #   audit logging, arena data, derby finalization
 │   └── View/
 │       └── Components/
 │           ├── AppLayout.php                            # Main authenticated layout
@@ -124,20 +134,30 @@ ntcsc/
 │       │   ├── login.blade.php
 │       │   └── register.blade.php
 │       ├── components/                                  # Volt single-file components
+│       │   ├── arena/
+│       │   │   ├── ⚡arena-display.blade.php             # Ringside digital scoreboard (wire:poll.60s + Reverb)
+│       │   │   ├── ⚡public-standings.blade.php          # Public standalone standings table
+│       │   │   └── ⚡gallera-monitor.blade.php           # TV-broadcast gallera scoreboard (Wala, Meron & Dual views)
 │       │   ├── derby/
 │       │   │   └── ⚡derby-summary.blade.php            # Derby list + create form
 │       │   ├── entries/
 │       │   │   └── ⚡entries-tab.blade.php              # Entry CRUD with rooster details
 │       │   ├── match/
 │       │   │   └── ⚡match-tab.blade.php                # Match lineup (LEFT/RIGHT pairing)
-│       │   └── schedule/
-│       │       ├── ⚡schedule-summary.blade.php          # Schedule list
-│       │       ├── ⚡schedule-entries.blade.php          # Schedule fight grid + drag/assign
-│       │       └── ⚡schedule-tab.blade.php              # Schedule management tab
+│       │   ├── schedule/
+│       │   │   ├── ⚡schedule-summary.blade.php          # Schedule list
+│       │   │   ├── ⚡schedule-entries.blade.php          # Schedule fight grid + drag/assign + result buttons
+│       │   │   └── ⚡schedule-tab.blade.php              # Schedule management tab
+│       │   └── scoring/
+│       │       ├── ⚡scoring-dashboard.blade.php        # Admin scoring hub, bouts list & quick actions
+│       │       ├── ⚡standings-tab.blade.php            # Official standings table & tie-breaker views
+│       │       ├── ⚡scoring-rules-modal.blade.php      # Scoring rules configuration modal
+│       │       └── ⚡match-result-modal.blade.php       # Official fight result entry/correction modal
 │       ├── dashboard.blade.php
 │       ├── layouts/
-│       │   ├── app.blade.php                            # Authenticated layout
-│       │   └── guest.blade.php                          # Guest layout
+│       │   ├── app.blade.php                            # Authenticated layout (includes Scoring menu)
+│       │   ├── guest.blade.php                          # Guest layout
+│       │   └── public-arena.blade.php                   # Fullscreen high-contrast ringside arena layout
 │       ├── livewire/
 │       │   ├── user/profile.blade.php                   # Profile edit form
 │       │   └── users/
@@ -148,10 +168,12 @@ ntcsc/
 │       │   ├── derby-schedule.blade.php                 # Full schedule export
 │       │   ├── blank-derby-schedule.blade.php           # Blank schedule template
 │       │   ├── entries-list.blade.php                   # Entries list export
-│       │   └── individual-schedule.blade.php            # Per-entry schedule export
-│       └── welcome.blade.php                            # Landing page (82KB, full standalone)
+│       │   ├── individual-schedule.blade.php            # Per-entry schedule export
+│       │   ├── derby-standings.blade.php                # Official derby standings PDF export
+│       │   └── derby-match-results.blade.php            # Official bouts & match results log PDF export
+│       └── welcome.blade.php                            # Public landing page with derby ticker & live match
 ├── routes/
-│   ├── web.php                                          # Web routes (auth-guarded)
+│   ├── web.php                                          # Web routes (auth-guarded + public arena)
 │   ├── api.php                                          # API routes (no auth, except /user)
 │   ├── auth.php                                         # Login/register/logout routes
 │   └── console.php                                      # Console commands
@@ -289,6 +311,51 @@ ntcsc/
 | description | text | Nullable, human-readable change list |
 | ip_address | string | Nullable |
 
+#### `derby_scoring_rules`
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| derby_id | FK → derbies | Unique, cascade delete |
+| points_win | decimal(4,2) | Default `1.00` (Philippine standard) |
+| points_draw | decimal(4,2) | Default `0.50` (Tabla / BDL) |
+| points_loss | decimal(4,2) | Default `0.00` |
+| points_cancel | decimal(4,2) | Default `0.00` |
+| tie_breaker_method | enum | `CO_CHAMPIONS` (default), `FASTEST_KILL`, `HEAD_TO_HEAD` |
+| allow_draws | boolean | Default `true` |
+| is_locked | boolean | Default `false`, locks scoring once derby is finalized |
+| locked_at | timestamp | Nullable |
+| locked_by | FK → users | Nullable, set null on delete |
+
+#### `derby_results`
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| derby_id | FK → derbies | Cascade delete |
+| schedule_detail_id | FK → schedule_details | Unique, cascade delete |
+| match_id | FK → matches | Cascade delete |
+| status | enum | `DRAFT`, `CONFIRMED`, `CORRECTED`, `DISPUTED`, `VOIDED` |
+| winner_position | enum | Nullable, `LEFT`, `RIGHT`, `DRAW`, `CANCELLED` |
+| winning_entry_id | FK → entries | Nullable, set null on delete |
+| fight_duration_seconds | integer | Nullable, duration in seconds for fastest-kill tie-breaking |
+| recorded_by | FK → users | Set null on delete |
+| confirmed_by | FK → users | Nullable, set null on delete |
+| confirmed_at | timestamp | Nullable |
+| notes | text | Nullable |
+| **Index** | | `(derby_id, status)` |
+
+#### `derby_result_logs`
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| derby_result_id | FK → derby_results | Cascade delete |
+| derby_id | FK → derbies | Cascade delete |
+| user_id | FK → users | Nullable, set null on delete |
+| action | string | e.g. `RESULT_RECORDED`, `RESULT_CONFIRMED`, `RESULT_CORRECTED`, `RESULT_DISPUTED`, `RESULT_VOIDED`, `DERBY_FINALIZED` |
+| previous_payload | json | Nullable, snapshot of result before update |
+| new_payload | json | Nullable, snapshot of result after update |
+| reason | text | Nullable, reason for correction or dispute |
+| ip_address | string | Nullable |
+
 ### 3.2 Entity Relationship Diagram
 
 ```mermaid
@@ -296,18 +363,28 @@ erDiagram
     users ||--o{ derbies : "created_by"
     users ||--o{ entries : "created_by"
     users ||--o{ adjustment_logs : "user_id"
+    users ||--o{ derby_scoring_rules : "locked_by"
+    users ||--o{ derby_results : "recorded_by / confirmed_by"
+    users ||--o{ derby_result_logs : "user_id"
     screens ||--o{ system_parameters : "screen_id"
     system_parameters ||--o{ derbies : "type_id"
     derbies ||--o{ entries : "derby_id"
     derbies ||--o{ matches : "derby_id"
     derbies ||--o{ schedules : "derby_id"
     derbies ||--o{ adjustment_logs : "derby_id"
+    derbies ||--|| derby_scoring_rules : "derby_id"
+    derbies ||--o{ derby_results : "derby_id"
+    derbies ||--o{ derby_result_logs : "derby_id"
     entries ||--o{ entry_details : "entry_id"
     entries ||--o{ adjustment_logs : "entry_id"
+    entries ||--o{ derby_results : "winning_entry_id"
     entry_details ||--o{ match_details : "entry_dtl_id"
     matches ||--o{ match_details : "match_id"
     matches ||--o{ schedule_details : "match_id"
+    matches ||--o{ derby_results : "match_id"
     schedules ||--o{ schedule_details : "schedule_id"
+    schedule_details ||--|| derby_results : "schedule_detail_id"
+    derby_results ||--o{ derby_result_logs : "derby_result_id"
 ```
 
 ---
@@ -359,23 +436,58 @@ erDiagram
 - **API:** Sanctum token auth via `AuthController::login()` / `logout()`.
 - **Stateful Domains:** `localhost`, `127.0.0.1`, `127.0.0.1:8000`.
 
+### 4.7 Derby Scoring & Arena Module
+- **Philippine Standard Rules Alignment:**
+  - Official scoring standard (FIGBA / Bakbakan / World Slasher Cup): Win = 1.0 point, Draw (Tabla / BDL) = 0.5 points, Loss = 0.0 points, Cancel/No Contest = 0.0 points.
+  - Official tie-breaker standard: `CO_CHAMPIONS` (Shared Rank, official PH standard for derbies). Also supports `FASTEST_KILL` (using `fight_duration_seconds`) and `HEAD_TO_HEAD`.
+  - Configurable per-derby via `derby_scoring_rules` and `⚡scoring-rules-modal.blade.php`.
+- **Match Result Lifecycle:**
+  - Statuses: `DRAFT` → `CONFIRMED` / `CORRECTED` / `DISPUTED` / `VOIDED`.
+  - Recording & Confirmation: Quick recording modal (`⚡match-result-modal.blade.php`) or fast action in schedule entries grid.
+  - Dispute / Correction: Mandatory reasons recorded to audit trail (`derby_result_logs`).
+- **Audit Logging & Security:**
+  - Every write, confirmation, correction, dispute, or void action logs before/after snapshots and user IP to `derby_result_logs`.
+  - Public endpoints and live displays strictly omit audit logs, draft/disputed internal states, user emails, and passwords.
+- **Standings Engine (`DerbyScoringService::calculateStandings`):**
+  - Computes wins, draws, losses, cancellations, total points, total fight duration, and win rates.
+  - Applies tie-breaking logic (Co-Champions shared rank vs Fastest Kill duration).
+  - Standings views available in administrative hub (`⚡standings-tab.blade.php`) and public portal (`⚡public-standings.blade.php`).
+- **Derby Finalization & Locking:**
+  - `finalizeDerby($derbyId, $userId)` validates all scheduled fights have confirmed results, then locks the derby (`is_locked = true`).
+  - `assertDerbyNotLocked()` guard prevents any subsequent result mutations once finalized.
+- **Real-Time Ringside Arena Display (`⚡arena-display.blade.php`):**
+  - Fullscreen high-contrast dark layout (`layouts/public-arena.blade.php`) with TV broadcast aesthetic.
+  - Real-time instant push synchronization via **Laravel Reverb WebSockets** (`App\Events\Scoring\DerbyScoringUpdated` on public channel `derby.{id}` using `ShouldBroadcastNow`) with a 15-second background heartbeat fallback.
+  - Current live bout card with rooster category, weight, wing band, and entry names; on-deck and upcoming fight queue; live top standings ticker.
+- **Public Landing Page Portal (`welcome.blade.php`):**
+  - Branded dark arena home page with live derby selector, active fight ticker, real-time match card, top 5 leaderboard, and Reverb Echo live channel synchronization.
+- **PDF Reports (`DerbyScoringPdfController`):**
+  - Official Standings PDF (`/scoring/export-standings-pdf/{derbyId}`) and Official Match Results Log (`/scoring/export-results-pdf/{derbyId}`).
+  - Supports browser HTML preview mode via `?html=1` query parameter.
+
 ---
 
 ## 5. Routes Summary
 
-### Web Routes (auth-guarded)
+### Web Routes
 | Route | Type | Handler | Name |
 |---|---|---|---|
-| `/` | View | `auth.login` | `welcome` |
-| `/dashboard` | View | `dashboard` | `dashboard` |
-| `/users` | Livewire | `Users\Index` | `users.index` |
-| `/user/profile` | Livewire | `User\Profile` | `user.profile` |
-| `/derby/derby-summary` | Volt | `derby.derby-summary` | `derby-summary` |
-| `/derby/derby-create` | Volt | `derby.derby-create` | `derby-create` |
-| `/entries/entries-tab` | Volt | `entries.entries-tab` | `entries-tab` |
-| `/matchup/match-tab` | Volt | `match.match-tab` | `match-tab` |
-| `/schedule/schedule-summary` | Volt | `schedule.schedule-summary` | `schedule-summary` |
-| `/schedule/schedule-entries/{id}` | Volt | `schedule.schedule-entries` | `schedule-entries` |
+| `/` | View | `welcome` (Public portal with live derby ticker & match) | `welcome` |
+| `/arena/{derbyId?}` | Volt | `arena.arena-display` (Ringside digital scoreboard) | `public.arena` |
+| `/public-standings/{derbyId}` | Volt | `arena.public-standings` (Public standings board) | `public.standings` |
+| `/dashboard` | View | `dashboard` (Auth required) | `dashboard` |
+| `/users` | Livewire | `Users\Index` (Auth required) | `users.index` |
+| `/user/profile` | Livewire | `User\Profile` (Auth required) | `user.profile` |
+| `/derby/derby-summary` | Volt | `derby.derby-summary` (Auth required) | `derby-summary` |
+| `/derby/derby-create` | Volt | `derby.derby-create` (Auth required) | `derby-create` |
+| `/entries/entries-tab` | Volt | `entries.entries-tab` (Auth required) | `entries-tab` |
+| `/matchup/match-tab` | Volt | `match.match-tab` (Auth required) | `match-tab` |
+| `/schedule/schedule-summary` | Volt | `schedule.schedule-summary` (Auth required) | `schedule-summary` |
+| `/schedule/schedule-entries/{id}` | Volt | `schedule.schedule-entries` (Auth required) | `schedule-entries` |
+| `/scoring/scoring-dashboard` | Volt | `scoring.scoring-dashboard` (Auth required) | `scoring-dashboard` |
+| `/scoring/standings-tab` | Volt | `scoring.standings-tab` (Auth required) | `standings-tab` |
+| `/scoring/export-standings-pdf/{derbyId}` | Controller | `DerbyScoringPdfController@exportStandings` (Auth required) | `scoring.export-standings-pdf` |
+| `/scoring/export-results-pdf/{derbyId}` | Controller | `DerbyScoringPdfController@exportResults` (Auth required) | `scoring.export-results-pdf` |
 
 ### API Routes
 | Route | Method | Handler | Name |
@@ -412,7 +524,21 @@ Located at `resources/views/components/<module>/⚡<name>.blade.php`. These cont
 ### PDF Generation
 - Uses `spatie/laravel-pdf` + `spatie/browsershot` + `puppeteer`.
 - Templates in `resources/views/pdf/`.
-- Data preparation methods: `getScheduleExportData()`, `getBlankScheduleExportData()`, `getIndividualScheduleData()`.
+- Data preparation methods: `getScheduleExportData()`, `getBlankScheduleExportData()`, `getIndividualScheduleData()`, `getStandingsPdfData()`, `getMatchResultsPdfData()`.
+
+### Real-Time WebSockets (Laravel Reverb) & High-Concurrency Caching
+- **Reverb WebSockets:** Dispatches `DerbyScoringUpdated` on public channel `derby.{derbyId}` on any scoring mutation (`RECORDED`, `CONFIRMED`, `CORRECTED`, `DISPUTED`, `VOIDED`, `RULES_UPDATED`, `FINALIZED`).
+- **In-Memory Caching Layer (`Cache::remember`):**
+  - Standings: `derby_standings_{derbyId}_{category}` (300s TTL).
+  - Dashboard Summary: `derby_dashboard_summary_{derbyId}` (300s TTL).
+  - Arena Data: `derby_arena_data_{derbyId}` (300s TTL).
+  - Published List: `derby_published_list` (300s TTL).
+- **Instant Invalidation:** Handled automatically in `broadcastUpdate()` via `$this->clearDerbyScoringCache($derbyId)`.
+- **Thundering Herd Prevention (Client Jitter):**
+  - Public Arena (`⚡arena-display.blade.php`) & Public Standings (`⚡public-standings.blade.php`): 0–800ms random delay before `$wire.$refresh()`.
+  - Welcome portal (`welcome.blade.php`): 0–1000ms random delay before reload.
+  - Fallback polling relaxed from 15s to 60s.
+  - Admin Scoring Dashboard (`⚡scoring-dashboard.blade.php`): 0ms instant refresh for pit operators.
 
 ---
 
@@ -424,4 +550,4 @@ Located at `resources/views/components/<module>/⚡<name>.blade.php`. These cont
    - New models, services, or controllers are created.
    - Routes are added or changed.
    - Major architectural decisions are made.
-3. **Last Updated:** 2026-10-23.
+3. **Last Updated:** 2026-10-26.
