@@ -2,6 +2,8 @@
 
 use App\Models\Derby\Derby;
 use App\Models\DerbyMatchUp\MatchUp;
+use App\Models\DerbySchedule\Schedule;
+use App\Models\DerbySchedule\ScheduleDetail;
 use App\Services\Scoring\DerbyScoringService;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\On;
@@ -22,11 +24,20 @@ new class extends Component
 
     public int $perPage = 15;
 
-    public function mount(): void
+    public function mount(?int $derbyId = null): void
     {
+        if ($derbyId) {
+            $this->selectedDerbyId = $derbyId;
+            return;
+        }
+
         $activeDerby = Derby::where('status', 'OPEN')
             ->orderBy('schedule', 'desc')
-            ->first();
+            ->first()
+            ?? Derby::whereNotIn('status', ['CANCELLED'])
+                ->orderBy('schedule', 'desc')
+                ->first()
+            ?? Derby::latest('schedule')->first();
 
         $this->selectedDerbyId = $activeDerby?->id;
     }
@@ -48,8 +59,6 @@ new class extends Component
 
     #[On('match-result-updated')]
     #[On('scoring-rules-updated')]
-    #[On('echo:derby.{selectedDerbyId},DerbyScoringUpdated')]
-    #[On('echo:derby.{selectedDerbyId},.DerbyScoringUpdated')]
     public function refreshData(): void
     {
         // Reactive refresh
@@ -101,22 +110,45 @@ new class extends Component
     }
 
     #[Computed]
+    public function latestScheduleId()
+    {
+        if (! $this->selectedDerbyId) {
+            return null;
+        }
+
+        return Schedule::where('derby_id', $this->selectedDerbyId)
+            ->orderByDesc('id')
+            ->value('id');
+    }
+
+    #[Computed]
     public function unrecordedMatches()
     {
         if (! $this->selectedDerbyId) {
             return collect();
         }
 
-        return MatchUp::where('derby_id', $this->selectedDerbyId)
+        $scheduleId = $this->latestScheduleId;
+
+        $query = MatchUp::where('derby_id', $this->selectedDerbyId)
             ->where('status', 'MATCHED')
             ->whereDoesntHave('result')
             ->with([
                 'matchLeft.entryDetail.entry',
                 'matchRight.entryDetail.entry',
                 'scheduleDetails',
-            ])
-            ->orderBy('match_number')
-            ->get();
+            ]);
+
+        if ($scheduleId) {
+            $query->orderBy(
+                ScheduleDetail::select('fight_number')
+                    ->whereColumn('schedule_details.match_id', 'matches.id')
+                    ->where('schedule_details.schedule_id', $scheduleId)
+                    ->limit(1)
+            );
+        }
+
+        return $query->orderBy('match_number')->get();
     }
 
     #[Computed]
@@ -126,6 +158,8 @@ new class extends Component
             return null;
         }
 
+        $scheduleId = $this->latestScheduleId;
+
         $query = MatchUp::where('derby_id', $this->selectedDerbyId)
             ->where('status', 'MATCHED')
             ->with([
@@ -133,8 +167,18 @@ new class extends Component
                 'matchRight.entryDetail.entry',
                 'result',
                 'scheduleDetails',
-            ])
-            ->orderBy('match_number');
+            ]);
+
+        if ($scheduleId) {
+            $query->orderBy(
+                ScheduleDetail::select('fight_number')
+                    ->whereColumn('schedule_details.match_id', 'matches.id')
+                    ->where('schedule_details.schedule_id', $scheduleId)
+                    ->limit(1)
+            );
+        }
+
+        $query->orderBy('match_number');
 
         if ($this->boutFilter === 'UNRECORDED') {
             $query->whereDoesntHave('result');
@@ -160,7 +204,10 @@ new class extends Component
 <div 
     x-data="{ activeId: @entangle('selectedDerbyId') }"
     x-init="
-        $watch('activeId', (id) => {
+        $watch('activeId', (id, oldId) => {
+            if (window.Echo && oldId) {
+                window.Echo.leave('derby.' + oldId);
+            }
             if (window.Echo && id) {
                 window.Echo.channel('derby.' + id).listen('.DerbyScoringUpdated', () => {
                     $wire.$refresh();
@@ -206,7 +253,7 @@ new class extends Component
                         <option value="">⚡ Quick Record Fight...</option>
                         @foreach($this->unrecordedMatches as $unrec)
                             @php
-                                $sDetail = $unrec->scheduleDetails->first();
+                                $sDetail = $unrec->scheduleDetails->firstWhere('schedule_id', $this->latestScheduleId) ?? $unrec->scheduleDetails->first();
                                 $fNum = $sDetail?->fight_number ?? $unrec->match_number;
                                 $lName = $unrec->matchLeft?->entryDetail?->entry?->entry_name ?? 'Left';
                                 $rName = $unrec->matchRight?->entryDetail?->entry?->entry_name ?? 'Right';
@@ -533,7 +580,7 @@ new class extends Component
                                     $leftEntry = $left?->entry;
                                     $rightEntry = $right?->entry;
                                     $result = $bout->result;
-                                    $scheduleSlot = $bout->scheduleDetails->first();
+                                    $scheduleSlot = $bout->scheduleDetails->firstWhere('schedule_id', $this->latestScheduleId) ?? $bout->scheduleDetails->first();
                                 @endphp
                                 <tr class="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition">
                                     {{-- Fight # --}}

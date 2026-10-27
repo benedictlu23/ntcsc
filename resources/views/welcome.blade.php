@@ -408,7 +408,7 @@
                     </p>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {{-- <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
                     <div class="p-6 rounded-2xl bg-slate-900/60 border border-gray-800 space-y-3">
                         <div class="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
                             <x-ts-icon icon="star" class="w-5 h-5" />
@@ -438,7 +438,7 @@
                             Every recorded result, correction, and dispute is permanently timestamped with strict administrative audit trails. Public screens only display verified results.
                         </p>
                     </div>
-                </div>
+                </div> --}}
             </div>
         </section>
     </main>
