@@ -3,6 +3,9 @@
         "antigravity"
     ],
     "cloud": false,
+    "packages": [
+        "tallstackui/tallstackui"
+    ],
     "skills": [
         "infer-conventions",
         "laravel-best-practices",
@@ -10,6 +13,7 @@
         "livewire-development",
         "volt-development",
         "pest-testing",
-        "tailwindcss-development"
+        "tailwindcss-development",
+        "tallstackui-development"
     ]
 }

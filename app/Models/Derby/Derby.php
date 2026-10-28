@@ -2,6 +2,8 @@
 
 namespace App\Models\Derby;
 
+use App\Models\Arena\ArenaQueueOverride;
+use App\Models\Arena\DerbyArenaState;
 use App\Models\DerbyEntry\Entry;
 use App\Models\DerbyMatchUp\MatchUp;
 use App\Models\Scoring\DerbyResult;
@@ -59,4 +61,15 @@ class Derby extends Model
     {
         return $this->hasMany(DerbyResult::class, 'derby_id');
     }
+
+    public function arenaState(): HasOne
+    {
+        return $this->hasOne(DerbyArenaState::class, 'derby_id');
+    }
+
+    public function arenaOverrides(): HasMany
+    {
+        return $this->hasMany(ArenaQueueOverride::class, 'derby_id');
+    }
 }
+

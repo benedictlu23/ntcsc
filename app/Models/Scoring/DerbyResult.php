@@ -103,4 +103,10 @@ class DerbyResult extends Model
     {
         return $this->status === 'VOIDED';
     }
+
+    public function isCarryOver(): bool
+    {
+        return $this->winning_position === 'CARRY_OVER';
+    }
+
 }

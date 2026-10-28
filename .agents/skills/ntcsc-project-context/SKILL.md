@@ -76,6 +76,9 @@ ntcsc/
 │   │       └── Index.php                                # User CRUD - List (paginated)
 │   ├── Models/
 │   │   ├── User.php                                     # HasApiTokens, HasFactory, Notifiable
+│   │   ├── Arena/
+│   │   │   ├── ArenaQueueOverride.php                   # Jump-off queue overrides & pause audit
+│   │   │   └── DerbyArenaState.php                      # Authoritative ring state (status, active/paused fight)
 │   │   ├── Derby/
 │   │   │   └── Derby.php                                # Main derby event
 │   │   ├── DerbyEntry/
@@ -97,6 +100,8 @@ ntcsc/
 │   ├── Providers/
 │   │   └── AppServiceProvider.php                       # Empty (default)
 │   ├── Services/
+│   │   ├── Arena/
+│   │   │   └── ArenaQueueService.php                    # Pause fights, activate/cancel jump-off, resume, state resolution
 │   │   ├── Derby/
 │   │   │   └── DerbyService.php                         # Create, close derby; auto-reference gen
 │   │   ├── Entry/
@@ -334,7 +339,7 @@ ntcsc/
 | schedule_detail_id | FK → schedule_details | Unique, cascade delete |
 | match_id | FK → matches | Cascade delete |
 | status | enum | `DRAFT`, `CONFIRMED`, `CORRECTED`, `DISPUTED`, `VOIDED` |
-| winner_position | enum | Nullable, `LEFT`, `RIGHT`, `DRAW`, `CANCELLED` |
+| winner_position | enum | Nullable, `LEFT`, `RIGHT`, `DRAW`, `CANCELLED`, `NO_CONTEST`, `CARRY_OVER` |
 | winning_entry_id | FK → entries | Nullable, set null on delete |
 | fight_duration_seconds | integer | Nullable, duration in seconds for fastest-kill tie-breaking |
 | recorded_by | FK → users | Set null on delete |
@@ -356,6 +361,36 @@ ntcsc/
 | reason | text | Nullable, reason for correction or dispute |
 | ip_address | string | Nullable |
 
+#### `derby_arena_states`
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| derby_id | FK → derbies | Unique, cascade delete |
+| active_schedule_detail_id | FK → schedule_details | Nullable, set null on delete |
+| paused_schedule_detail_id | FK → schedule_details | Nullable, set null on delete |
+| active_jump_off_id | FK → arena_queue_overrides | Nullable, set null on delete |
+| operational_status | enum / string | `SEQUENTIAL_ACTIVE`, `PAUSED`, `JUMP_OFF_ACTIVE`, `READY_TO_RESUME` |
+| pause_reason | text | Nullable, mandatory when pausing |
+| updated_by | FK → users | Nullable, set null on delete |
+
+#### `arena_queue_overrides`
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| derby_id | FK → derbies | Cascade delete |
+| schedule_id | FK → schedules | Cascade delete |
+| paused_schedule_detail_id | FK → schedule_details | Nullable, set null on delete |
+| jump_off_schedule_detail_id | FK → schedule_details | Cascade delete |
+| status | enum / string | `ACTIVE`, `COMPLETED`, `CANCELLED` |
+| pause_reason | text | Nullable |
+| jump_off_reason | text | Nullable |
+| cancellation_reason | text | Nullable |
+| created_by | FK → users | Nullable, set null on delete |
+| cancelled_by | FK → users | Nullable, set null on delete |
+| activated_at | timestamp | Nullable |
+| completed_at | timestamp | Nullable |
+| cancelled_at | timestamp | Nullable |
+
 ### 3.2 Entity Relationship Diagram
 
 ```mermaid
@@ -375,6 +410,8 @@ erDiagram
     derbies ||--|| derby_scoring_rules : "derby_id"
     derbies ||--o{ derby_results : "derby_id"
     derbies ||--o{ derby_result_logs : "derby_id"
+    derbies ||--|| derby_arena_states : "derby_id"
+    derbies ||--o{ arena_queue_overrides : "derby_id"
     entries ||--o{ entry_details : "entry_id"
     entries ||--o{ adjustment_logs : "entry_id"
     entries ||--o{ derby_results : "winning_entry_id"
@@ -384,7 +421,9 @@ erDiagram
     matches ||--o{ derby_results : "match_id"
     schedules ||--o{ schedule_details : "schedule_id"
     schedule_details ||--|| derby_results : "schedule_detail_id"
+    schedule_details ||--o{ arena_queue_overrides : "jump_off_schedule_detail_id"
     derby_results ||--o{ derby_result_logs : "derby_result_id"
+    arena_queue_overrides ||--o| derby_arena_states : "active_jump_off_id"
 ```
 
 ---
@@ -465,6 +504,23 @@ erDiagram
   - Official Standings PDF (`/scoring/export-standings-pdf/{derbyId}`) and Official Match Results Log (`/scoring/export-results-pdf/{derbyId}`).
   - Supports browser HTML preview mode via `?html=1` query parameter.
 
+### 4.8 Arena Queue Management (Paused Fights, Jump-Off Queue & Carry Over Outcome)
+- **Controlled Jump-Off Queue:**
+  - Allows an upcoming scheduled fight to temporarily take ring priority while a current scheduled fight is paused (e.g., cock injury, handler delay, equipment check).
+  - Preserves all scheduled pairing numbers and slot order without destructive schedule renumbering.
+  - Operational Statuses:
+    - `SEQUENTIAL_ACTIVE`: Standard sequential order active.
+    - `PAUSED`: Current fight held in ring queue with mandatory documented reason.
+    - `JUMP_OFF_ACTIVE`: Priority jump-off fight is actively running in the ring while paused fight remains on hold.
+    - `READY_TO_RESUME`: Jump-off fight completed and certified; paused fight is flagged ready to resume immediately.
+  - Automated Lifecycle: When an active jump-off fight result is confirmed in `confirmResult()`, `handleResultConfirmed()` automatically transitions the arena state to `READY_TO_RESUME` and completes the override record.
+  - Operator Controls: Livewire scoring hub provides instant actions (`Pause`, `Activate Jump-Off`, `Cancel Jump-Off`, `Resume Fight`) with modal validations and audit tracking (`updated_by`, `cancelled_by`).
+- **Official Result Outcome: CARRY OVER:**
+  - Official Philippine derby match result status for fights postponed or carried over to a later session.
+  - Standings engine awards **0.00 points** to both entries.
+  - Does NOT increment wins, losses, or draws.
+  - Distinct badge and logging in standings tables, bouts tables, gallera monitor, and PDF match result logs.
+
 ---
 
 ## 5. Routes Summary
@@ -475,6 +531,7 @@ erDiagram
 | `/` | View | `welcome` (Public portal with live derby ticker & match) | `welcome` |
 | `/arena/{derbyId?}` | Volt | `arena.arena-display` (Ringside digital scoreboard) | `public.arena` |
 | `/public-standings/{derbyId}` | Volt | `arena.public-standings` (Public standings board) | `public.standings` |
+| `/gallera-monitor/{derbyId?}` | Volt | `arena.gallera-monitor` (TV Gallera dual/single monitor scoreboard) | `gallera-monitor` |
 | `/dashboard` | View | `dashboard` (Auth required) | `dashboard` |
 | `/users` | Livewire | `Users\Index` (Auth required) | `users.index` |
 | `/user/profile` | Livewire | `User\Profile` (Auth required) | `user.profile` |
@@ -550,4 +607,4 @@ Located at `resources/views/components/<module>/⚡<name>.blade.php`. These cont
    - New models, services, or controllers are created.
    - Routes are added or changed.
    - Major architectural decisions are made.
-3. **Last Updated:** 2026-10-26.
+3. **Last Updated:** 2026-10-27.

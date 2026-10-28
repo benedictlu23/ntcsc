@@ -301,3 +301,25 @@ test('recording and confirming results dispatches DerbyScoringUpdated broadcast 
     });
 });
 
+test('volt scoring dashboard prompts tallstackui confirmation dialog and executes result certification', function () {
+    $component = Livewire::test('scoring.scoring-dashboard', ['derbyId' => $this->derby->id]);
+
+    // Calling confirmResult initiates the action and sets pending state
+    $component->call('confirmResult', $this->match->id, 'LEFT')
+        ->assertSet('selectedMatchId', $this->match->id)
+        ->assertSet('selectedWinningPosition', 'LEFT');
+
+    // Executing the confirmation certifies the result and dispatches events
+    $component->call('executeConfirmResult')
+        ->assertDispatched('match-result-updated')
+        ->assertDispatched('arena-state-updated')
+        ->assertSet('selectedMatchId', null)
+        ->assertSet('selectedWinningPosition', null);
+
+    $res = DerbyResult::where('match_id', $this->match->id)->first();
+    expect($res)->not->toBeNull()
+        ->and($res->winning_position)->toBe('LEFT')
+        ->and($res->isConfirmed())->toBeTrue();
+});
+
+

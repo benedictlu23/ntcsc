@@ -342,6 +342,8 @@
                             <span class="winner-badge win-other">CANCELLED</span>
                         @elseif($fight['winning_position'] === 'NO_CONTEST')
                             <span class="winner-badge win-other">NO CONTEST</span>
+                        @elseif($fight['winning_position'] === 'CARRY_OVER')
+                            <span class="winner-badge win-other" style="background-color: #f1f5f9; color: #475569; border: 1px solid #cbd5e1;">CARRY OVER</span>
                         @else
                             <span class="winner-badge win-other">PENDING</span>
                         @endif

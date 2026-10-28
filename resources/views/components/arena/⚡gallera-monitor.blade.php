@@ -210,6 +210,7 @@ new #[Layout('layouts.public-arena')] class extends Component
             $right = $fight['right'];
             $res = $fight['result'] ?? null;
             $isLive = $this->arenaData['current_fight'] && $this->arenaData['current_fight']['fight_number'] === $fight['fight_number'];
+            $arenaState = $this->arenaData['arena_state'] ?? null;
 
             // Color scheme resolution:
             // Standard: WALA = Red, MERON = Blue
@@ -246,6 +247,19 @@ new #[Layout('layouts.public-arena')] class extends Component
                     <span class="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-widest bg-red-600 text-white animate-pulse">
                         MONITOR VIEW
                     </span>
+                    @if($arenaState && $arenaState['is_jump_off'])
+                        <span class="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-widest bg-purple-600 text-white flex items-center gap-1 shadow animate-pulse">
+                            <x-ts-icon icon="bolt" class="w-3 h-3" /> JUMP-OFF
+                        </span>
+                    @elseif($arenaState && $arenaState['is_paused'])
+                        <span class="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-widest bg-amber-500 text-black flex items-center gap-1 shadow">
+                            <x-ts-icon icon="pause-circle" class="w-3 h-3" /> PAUSED
+                        </span>
+                    @elseif($arenaState && $arenaState['is_ready_to_resume'])
+                        <span class="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-widest bg-cyan-500 text-slate-950 flex items-center gap-1 shadow">
+                            <x-ts-icon icon="arrow-path" class="w-3 h-3" /> READY TO RESUME
+                        </span>
+                    @endif
                     @if($this->liveSync)
                         <span class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
                             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span> Live Tracking Active
@@ -354,9 +368,16 @@ new #[Layout('layouts.public-arena')] class extends Component
 
                         {{-- Top Header Pill --}}
                         <div class="relative z-10 flex items-center justify-between">
-                            <span class="px-4 py-1.5 rounded-xl bg-black/40 border border-white/20 text-white text-xs sm:text-sm font-black uppercase tracking-widest backdrop-blur-sm">
-                                FIGHT #{{ $fight['fight_number'] }} &bull; {{ $fight['category'] }}
-                            </span>
+                            <div class="flex items-center gap-2">
+                                <span class="px-4 py-1.5 rounded-xl bg-black/40 border border-white/20 text-white text-xs sm:text-sm font-black uppercase tracking-widest backdrop-blur-sm">
+                                    FIGHT #{{ $fight['fight_number'] }} &bull; {{ $fight['category'] }}
+                                </span>
+                                @if($arenaState && $arenaState['is_jump_off'])
+                                    <span class="px-3 py-1.5 rounded-xl bg-purple-600 border border-purple-400 text-white text-xs sm:text-sm font-black uppercase tracking-widest shadow-lg flex items-center gap-1 animate-pulse">
+                                        <x-ts-icon icon="bolt" class="w-3.5 h-3.5" /> JUMP-OFF
+                                    </span>
+                                @endif
+                            </div>
                             <span class="text-xs sm:text-sm font-mono font-bold text-white/70">
                                 WING #{{ $left['wing_band'] }}
                             </span>
@@ -424,9 +445,16 @@ new #[Layout('layouts.public-arena')] class extends Component
 
                         {{-- Top Header Pill --}}
                         <div class="relative z-10 flex items-center justify-between">
-                            <span class="px-4 py-1.5 rounded-xl bg-black/40 border border-white/20 text-white text-xs sm:text-sm font-black uppercase tracking-widest backdrop-blur-sm">
-                                FIGHT #{{ $fight['fight_number'] }} &bull; {{ $fight['category'] }}
-                            </span>
+                            <div class="flex items-center gap-2">
+                                <span class="px-4 py-1.5 rounded-xl bg-black/40 border border-white/20 text-white text-xs sm:text-sm font-black uppercase tracking-widest backdrop-blur-sm">
+                                    FIGHT #{{ $fight['fight_number'] }} &bull; {{ $fight['category'] }}
+                                </span>
+                                @if($arenaState && $arenaState['is_jump_off'])
+                                    <span class="px-3 py-1.5 rounded-xl bg-purple-600 border border-purple-400 text-white text-xs sm:text-sm font-black uppercase tracking-widest shadow-lg flex items-center gap-1 animate-pulse">
+                                        <x-ts-icon icon="bolt" class="w-3.5 h-3.5" /> JUMP-OFF
+                                    </span>
+                                @endif
+                            </div>
                             <span class="text-xs sm:text-sm font-mono font-bold text-white/70">
                                 WING #{{ $right['wing_band'] }}
                             </span>
@@ -518,6 +546,11 @@ new #[Layout('layouts.public-arena')] class extends Component
                             <span class="px-5 py-2 rounded-2xl bg-black/50 border border-white/20 text-white text-sm sm:text-base md:text-lg font-black uppercase tracking-widest backdrop-blur-md shadow-xl">
                                 FIGHT #{{ $fight['fight_number'] }}
                             </span>
+                            @if($arenaState && $arenaState['is_jump_off'])
+                                <span class="px-4 py-2 rounded-2xl bg-purple-600 border border-purple-400 text-white text-xs sm:text-sm md:text-base font-black uppercase tracking-widest flex items-center gap-1.5 shadow-xl animate-pulse">
+                                    <x-ts-icon icon="bolt" class="w-4 h-4" /> JUMP-OFF
+                                </span>
+                            @endif
                             <span class="px-4 py-2 rounded-2xl bg-black/30 border border-white/10 text-amber-300 text-xs sm:text-sm font-bold uppercase tracking-wider backdrop-blur-sm">
                                 {{ $fight['category'] }}
                             </span>

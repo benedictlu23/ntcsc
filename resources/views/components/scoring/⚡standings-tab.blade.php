@@ -98,7 +98,27 @@ new class extends Component
     }
 }; ?>
 
-<div class="space-y-4">
+<div 
+    x-data="{ activeId: @entangle('selectedDerbyId') }"
+    x-init="
+        $watch('activeId', (id, oldId) => {
+            if (window.Echo && oldId) {
+                window.Echo.leave('derby.' + oldId);
+            }
+            if (window.Echo && id) {
+                window.Echo.channel('derby.' + id).listen('.DerbyScoringUpdated', () => {
+                    $wire.$refresh();
+                });
+            }
+        });
+        if (window.Echo && activeId) {
+            window.Echo.channel('derby.' + activeId).listen('.DerbyScoringUpdated', () => {
+                $wire.$refresh();
+            });
+        }
+    "
+    class="space-y-4"
+>
     {{-- Header & Derby Selection Bar --}}
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-gray-800 p-4 rounded-xl shadow-xs border border-gray-200 dark:border-gray-700">
         <div>
@@ -312,6 +332,7 @@ new class extends Component
                                                 'LOSS' => 'bg-gray-500 text-white',
                                                 'NO_CONTEST' => 'bg-gray-700 text-white',
                                                 'CANCELLED' => 'bg-red-600 text-white',
+                                                'CARRY_OVER' => 'bg-slate-600 text-white',
                                                 default => 'bg-blue-600 text-white',
                                             };
                                         @endphp

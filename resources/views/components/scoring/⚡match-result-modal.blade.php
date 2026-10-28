@@ -217,6 +217,22 @@ new class extends Component
         }
     }
 
+    public function swapPositionModal(DerbyScoringService $service): void
+    {
+        if (! $this->matchId) {
+            return;
+        }
+
+        try {
+            $service->swapMatchPosition($this->matchId, auth()->id(), 'Positions swapped via result modal', request()->ip());
+            $this->toast()->success('Positions Swapped', 'Meron and Wala positions swapped successfully. Arena displays and standings updated.')->send();
+            $this->loadMatchData();
+            $this->dispatch('match-result-updated', matchId: $this->matchId);
+        } catch (\Throwable $e) {
+            $this->toast()->error('Swap Failed', $e->getMessage())->send();
+        }
+    }
+
     public function openReasonPrompt(string $action): void
     {
         $this->reasonAction = $action;
@@ -274,6 +290,22 @@ new class extends Component
     {{-- Main Match Result Modal --}}
     <x-ts-modal wire="showModal" :title="'Match Result Management — Fight #' . $matchNumber . ($derbyTitle ? ' (' . $derbyTitle . ')' : '')" size="3xl" center>
         <div class="space-y-4">
+            {{-- Section Header & Quick Swap Button --}}
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-gray-500 uppercase tracking-wider">
+                    Pairing Corners (Meron vs Wala)
+                </span>
+                <button 
+                    type="button" 
+                    wire:click="swapPositionModal" 
+                    wire:confirm="Swap Meron and Wala positions for this fight?" 
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition shadow-xs"
+                >
+                    <x-ts-icon icon="arrows-right-left" class="w-3.5 h-3.5 text-amber-500" />
+                    Swap Meron ⇄ Wala
+                </button>
+            </div>
+
             {{-- Opponent Comparison Cards --}}
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {{-- LEFT Entry Card --}}
@@ -327,6 +359,8 @@ new class extends Component
                                     <span class="font-bold text-amber-700 dark:text-amber-300">DRAW (Tabla / BDL)</span>
                                 @elseif($currentWinningPosition === 'NO_CONTEST')
                                     <span class="font-bold text-gray-700 dark:text-gray-300">NO CONTEST (Walang Laban)</span>
+                                @elseif($currentWinningPosition === 'CARRY_OVER')
+                                    <span class="font-bold text-slate-700 dark:text-slate-300">CARRY OVER (Walang Pasya)</span>
                                 @else
                                     <span class="font-bold text-red-700 dark:text-red-300">CANCELLED (Canselado)</span>
                                 @endif
@@ -354,7 +388,7 @@ new class extends Component
                 <label class="block text-xs font-bold uppercase text-gray-700 dark:text-gray-300 mb-2">
                     {{ $resultId ? 'Modify / Select Outcome:' : 'Select Official Outcome *:' }}
                 </label>
-                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
                     <button type="button" wire:click="selectPosition('LEFT')" class="p-2.5 rounded-lg border-2 text-center transition flex flex-col items-center justify-center {{ $selectedPosition === 'LEFT' ? 'border-emerald-600 bg-emerald-600 text-white shadow-md' : 'border-gray-200 dark:border-gray-700 hover:border-emerald-500 text-gray-800 dark:text-gray-200' }}">
                         <span class="font-bold text-xs uppercase">LEFT Wins</span>
                         <span class="text-[10px] opacity-80">(Panalo)</span>
@@ -371,7 +405,11 @@ new class extends Component
                         <span class="font-bold text-xs uppercase">NO CONTEST</span>
                         <span class="text-[10px] opacity-80">(Walang Laban)</span>
                     </button>
-                    <button type="button" wire:click="selectPosition('CANCELLED')" class="p-2.5 rounded-lg border-2 text-center transition flex flex-col items-center justify-center col-span-2 sm:col-span-1 {{ $selectedPosition === 'CANCELLED' ? 'border-red-600 bg-red-600 text-white shadow-md' : 'border-gray-200 dark:border-gray-700 hover:border-red-500 text-gray-800 dark:text-gray-200' }}">
+                    <button type="button" wire:click="selectPosition('CARRY_OVER')" class="p-2.5 rounded-lg border-2 text-center transition flex flex-col items-center justify-center {{ $selectedPosition === 'CARRY_OVER' ? 'border-slate-600 bg-slate-700 text-white shadow-md' : 'border-gray-200 dark:border-gray-700 hover:border-slate-500 text-gray-800 dark:text-gray-200' }}">
+                        <span class="font-bold text-xs uppercase">CARRY OVER</span>
+                        <span class="text-[10px] opacity-80">(Walang Pasya)</span>
+                    </button>
+                    <button type="button" wire:click="selectPosition('CANCELLED')" class="p-2.5 rounded-lg border-2 text-center transition flex flex-col items-center justify-center {{ $selectedPosition === 'CANCELLED' ? 'border-red-600 bg-red-600 text-white shadow-md' : 'border-gray-200 dark:border-gray-700 hover:border-red-500 text-gray-800 dark:text-gray-200' }}">
                         <span class="font-bold text-xs uppercase">CANCELLED</span>
                         <span class="text-[10px] opacity-80">(Canselado)</span>
                     </button>

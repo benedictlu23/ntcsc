@@ -53,6 +53,7 @@ new #[Layout('layouts.public-arena')] class extends Component
             $next = $this->arenaData['next_fight'];
             $standings = array_slice($this->arenaData['standings'], 0, 8);
             $latest = $this->arenaData['latest_results'];
+            $arenaState = $this->arenaData['arena_state'] ?? null;
         @endphp
 
         {{-- Arena Header --}}
@@ -87,6 +88,58 @@ new #[Layout('layouts.public-arena')] class extends Component
             </div>
         </header>
 
+        {{-- Arena State Status Banners --}}
+        @if($arenaState && $arenaState['is_jump_off'])
+            <div class="mt-4 px-5 py-3 rounded-xl bg-purple-900/60 border-2 border-purple-500 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-lg animate-pulse-subtle">
+                <div class="flex items-center gap-3">
+                    <span class="px-3 py-1 rounded-lg text-xs font-black uppercase bg-purple-500 text-white tracking-widest flex items-center gap-1.5 shadow-md">
+                        <x-ts-icon icon="bolt" class="w-4 h-4" /> JUMP-OFF BOUT IN PROGRESS
+                    </span>
+                    <span class="text-sm font-bold text-purple-200">
+                        Temporary priority fight active in arena
+                    </span>
+                </div>
+                @if($arenaState['paused_fight'])
+                    <div class="text-xs text-purple-300 font-medium">
+                        On Hold: <strong class="text-white">Fight #{{ $arenaState['paused_fight']['fight_number'] }}</strong>
+                        ({{ $arenaState['paused_fight']['left']['entry_name'] }} vs {{ $arenaState['paused_fight']['right']['entry_name'] }})
+                    </div>
+                @endif
+            </div>
+        @elseif($arenaState && $arenaState['is_paused'])
+            <div class="mt-4 px-5 py-3 rounded-xl bg-amber-900/60 border-2 border-amber-500 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-lg">
+                <div class="flex items-center gap-3">
+                    <span class="px-3 py-1 rounded-lg text-xs font-black uppercase bg-amber-500 text-black tracking-widest flex items-center gap-1.5 shadow-md">
+                        <x-ts-icon icon="pause-circle" class="w-4 h-4" /> ARENA ON HOLD / PAUSED
+                    </span>
+                    <span class="text-sm font-bold text-amber-200">
+                        {{ $arenaState['pause_reason'] ?: 'Fight temporarily paused by arena officials' }}
+                    </span>
+                </div>
+                @if($arenaState['paused_fight'])
+                    <div class="text-xs text-amber-300 font-medium">
+                        Paused Bout: <strong class="text-white">Fight #{{ $arenaState['paused_fight']['fight_number'] }}</strong>
+                    </div>
+                @endif
+            </div>
+        @elseif($arenaState && $arenaState['is_ready_to_resume'])
+            <div class="mt-4 px-5 py-3 rounded-xl bg-cyan-900/60 border-2 border-cyan-500 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-lg">
+                <div class="flex items-center gap-3">
+                    <span class="px-3 py-1 rounded-lg text-xs font-black uppercase bg-cyan-500 text-slate-950 tracking-widest flex items-center gap-1.5 shadow-md">
+                        <x-ts-icon icon="arrow-path" class="w-4 h-4" /> JUMP-OFF COMPLETED &bull; READY TO RESUME
+                    </span>
+                    <span class="text-sm font-bold text-cyan-200">
+                        Returning to paused fight momentarily
+                    </span>
+                </div>
+                @if($arenaState['paused_fight'])
+                    <div class="text-xs text-cyan-300 font-medium">
+                        Resuming: <strong class="text-white">Fight #{{ $arenaState['paused_fight']['fight_number'] }}</strong>
+                    </div>
+                @endif
+            </div>
+        @endif
+
         {{-- Center Arena Stage --}}
         <main class="my-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {{-- Main Fight Center Stage (8 Cols) --}}
@@ -99,6 +152,11 @@ new #[Layout('layouts.public-arena')] class extends Component
                                 <span class="px-4 py-1.5 rounded-xl text-base sm:text-xl font-black tracking-wider bg-amber-500 text-slate-950 uppercase shadow-md">
                                     FIGHT #{{ $current['fight_number'] }}
                                 </span>
+                                @if($arenaState && $arenaState['is_jump_off'])
+                                    <span class="px-2.5 py-1 rounded-lg text-xs font-black tracking-widest bg-purple-600 text-white uppercase border border-purple-400">
+                                        JUMP-OFF
+                                    </span>
+                                @endif
                                 <span class="text-xs sm:text-sm font-semibold uppercase text-gray-400">
                                     Match #{{ $current['match_number'] }} &bull; {{ $current['category'] }}
                                 </span>
@@ -175,8 +233,22 @@ new #[Layout('layouts.public-arena')] class extends Component
                     </div>
                 @endif
 
-                {{-- Up Next Preview --}}
-                @if($next)
+                {{-- Up Next Preview / Paused Bout On Hold --}}
+                @if($arenaState && $arenaState['is_jump_off'] && $arenaState['paused_fight'])
+                    <div class="bg-purple-950/40 rounded-xl border border-purple-700/60 p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            <span class="px-2.5 py-1 rounded-lg text-xs font-black uppercase bg-amber-500 text-slate-950 border border-amber-400">
+                                ON HOLD (PAUSED): FIGHT #{{ $arenaState['paused_fight']['fight_number'] }}
+                            </span>
+                            <div class="text-sm font-bold text-gray-200">
+                                <span class="text-emerald-400">{{ $arenaState['paused_fight']['left']['entry_name'] }}</span>
+                                <span class="text-gray-500 font-normal">vs</span>
+                                <span class="text-sky-400">{{ $arenaState['paused_fight']['right']['entry_name'] }}</span>
+                            </div>
+                        </div>
+                        <span class="text-xs text-purple-300 uppercase font-mono font-semibold">Resumes After Jump-Off</span>
+                    </div>
+                @elseif($next)
                     <div class="bg-gray-900/60 rounded-xl border border-gray-800 p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
                         <div class="flex items-center gap-3">
                             <span class="px-2.5 py-1 rounded-lg text-xs font-black uppercase bg-gray-800 text-amber-400 border border-gray-700">

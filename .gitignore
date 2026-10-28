@@ -6,6 +6,7 @@
 /storage/*.key
 /storage/pail
 /vendor
+/.agents
 .env
 .env.backup
 .env.production

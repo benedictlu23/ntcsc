@@ -82,6 +82,10 @@ class DerbyScoringService
 
             if ($isPublished && ! $rules->is_published) {
                 $publishedAt = now();
+
+                // Delete any stale arena state so it gets freshly recreated
+                // with the correct active_schedule_detail_id from the current schedule.
+                \App\Models\Arena\DerbyArenaState::where('derby_id', $derbyId)->delete();
             } elseif (! $isPublished) {
                 $publishedAt = null;
             }
@@ -125,7 +129,7 @@ class DerbyScoringService
                 throw new InvalidArgumentException('Match does not belong to the selected derby.');
             }
 
-            $validPositions = ['LEFT', 'RIGHT', 'DRAW', 'NO_CONTEST', 'CANCELLED'];
+            $validPositions = ['LEFT', 'RIGHT', 'DRAW', 'NO_CONTEST', 'CANCELLED', 'CARRY_OVER'];
             $winningPosition = $data['winning_position'] ?? null;
 
             if (! in_array($winningPosition, $validPositions, true)) {
@@ -232,7 +236,16 @@ class DerbyScoringService
                 'ip_address' => $ipAddress,
             ]);
 
-            return $result->fresh();
+            $freshResult = $result->fresh();
+
+            // Notify Arena Queue Service to finalize jump-offs and restore paused fights
+            try {
+                app(\App\Services\Arena\ArenaQueueService::class)->handleResultConfirmed($freshResult, $userId);
+            } catch (\Throwable $e) {
+                logger()->warning('Arena queue handler on confirmed result skipped: ' . $e->getMessage());
+            }
+
+            return $freshResult;
         });
 
         $this->broadcastUpdate((int) $confirmedResult->derby_id, 'CONFIRMED', $confirmedResult->id);
@@ -387,6 +400,87 @@ class DerbyScoringService
     }
 
     /**
+     * Swap Meron (LEFT) and Wala (RIGHT) positions for a match.
+     *
+     * Inverts the participant positions in match_details, updates existing
+     * result winning entry references and audit logs, clears scoring caches,
+     * and broadcasts real-time WebSocket update for Gallera Monitor, Public Arena,
+     * Standings, and Scoring Dashboard.
+     */
+    public function swapMatchPosition(int $matchId, ?int $userId = null, ?string $reason = null, ?string $ipAddress = null): MatchUp
+    {
+        $swappedMatch = DB::transaction(function () use ($matchId, $userId, $reason, $ipAddress) {
+            $match = $this->matchModel
+                ->with([
+                    'derby.scoringRule',
+                    'matchLeft.entryDetail.entry',
+                    'matchRight.entryDetail.entry',
+                    'result',
+                ])
+                ->lockForUpdate()
+                ->findOrFail($matchId);
+
+            $this->assertDerbyNotLocked((int) $match->derby_id);
+
+            $leftSide = $match->matchLeft;
+            $rightSide = $match->matchRight;
+
+            if (! $leftSide || ! $rightSide) {
+                throw new InvalidArgumentException("Cannot swap positions: Match must have both LEFT (Meron) and RIGHT (Wala) participants.");
+            }
+
+            // Invert positions
+            $leftSide->update(['position' => 'RIGHT']);
+            $rightSide->update(['position' => 'LEFT']);
+
+            // If a result exists, update winning_entry_id and write an audit log
+            $result = $match->result;
+            if ($result) {
+                $oldWinningEntryId = $result->winning_entry_id;
+                $newWinningEntryId = $oldWinningEntryId;
+
+                // When positions swap:
+                // Previous rightSide is now LEFT (Meron). Previous leftSide is now RIGHT (Wala).
+                // If LEFT won, the winner is now the new LEFT entry (former rightSide).
+                // If RIGHT won, the winner is now the new RIGHT entry (former leftSide).
+                if ($result->winning_position === 'LEFT') {
+                    $newWinningEntryId = $rightSide->entryDetail?->entry_id;
+                    $result->update(['winning_entry_id' => $newWinningEntryId]);
+                } elseif ($result->winning_position === 'RIGHT') {
+                    $newWinningEntryId = $leftSide->entryDetail?->entry_id;
+                    $result->update(['winning_entry_id' => $newWinningEntryId]);
+                }
+
+                $this->resultLogModel->create([
+                    'result_id' => $result->id,
+                    'match_id' => $match->id,
+                    'user_id' => $userId,
+                    'action' => 'CORRECTED',
+                    'reason' => $reason ?: 'Positions swapped (Meron ⇄ Wala)',
+                    'old_values' => [
+                        'left_entry_id' => $leftSide->entryDetail?->entry_id,
+                        'right_entry_id' => $rightSide->entryDetail?->entry_id,
+                        'winning_entry_id' => $oldWinningEntryId,
+                    ],
+                    'new_values' => [
+                        'left_entry_id' => $rightSide->entryDetail?->entry_id,
+                        'right_entry_id' => $leftSide->entryDetail?->entry_id,
+                        'winning_entry_id' => $newWinningEntryId,
+                    ],
+                    'ip_address' => $ipAddress,
+                ]);
+            }
+
+            return $match->fresh(['matchLeft.entryDetail.entry', 'matchRight.entryDetail.entry', 'result']);
+        });
+
+        // Broadcast realtime update to Gallera Monitor, Public Arena Display, Standings, and Scoring Dashboard
+        $this->broadcastUpdate((int) $swappedMatch->derby_id, 'SWAPPED', $swappedMatch->result?->id);
+
+        return $swappedMatch;
+    }
+
+    /**
      * Resolve the winning Entry ID from a match and winning position.
      */
     protected function resolveWinningEntryId(MatchUp $match, ?string $position): ?int
@@ -464,6 +558,7 @@ class DerbyScoringService
                 $losses = 0;
                 $noContest = 0;
                 $cancelled = 0;
+                $carryOver = 0;
                 $totalDuration = 0;
 
                 foreach ($confirmedResults as $result) {
@@ -490,6 +585,8 @@ class DerbyScoringService
                         $noContest++;
                     } elseif ($result->winning_position === 'CANCELLED') {
                         $cancelled++;
+                    } elseif ($result->winning_position === 'CARRY_OVER') {
+                        $carryOver++;
                     } elseif ($result->winning_entry_id === $entryId) {
                         $wins++;
                         if ($result->fight_duration_seconds) {
@@ -514,6 +611,7 @@ class DerbyScoringService
                     'losses' => $losses,
                     'no_contest' => $noContest,
                     'cancelled' => $cancelled,
+                    'carry_over' => $carryOver,
                     'points' => round($points, 2),
                     'total_duration_seconds' => $totalDuration,
                     'is_tied' => false,
@@ -713,6 +811,9 @@ class DerbyScoringService
                     $outcome = 'NO_CONTEST';
                 } elseif ($result->winning_position === 'CANCELLED') {
                     $outcome = 'CANCELLED';
+                } elseif ($result->winning_position === 'CARRY_OVER') {
+                    $outcome = 'CARRY_OVER';
+                    $pointsEarned = 0.0;
                 } elseif ($result->winning_entry_id === $entryId) {
                     $outcome = 'WIN';
                     $pointsEarned = 1.0;
@@ -756,6 +857,7 @@ class DerbyScoringService
     {
         return Cache::remember('derby_published_list', 300, function () {
             return $this->derbyModel
+                ->whereNotIn('status', ['CANCELLED', 'CLOSED'])
                 ->whereHas('scoringRule', function ($q) {
                     $q->where('is_published', true);
                 })
@@ -786,6 +888,9 @@ class DerbyScoringService
 
             $currentFight = null;
             $nextFight = null;
+            $arenaState = \App\Models\Arena\DerbyArenaState::where('derby_id', $derbyId)
+                ->with(['activeJumpOff'])
+                ->first();
 
             $fightsList = [];
             if ($schedule) {
@@ -799,15 +904,30 @@ class DerbyScoringService
                     ->orderBy('fight_number')
                     ->get();
 
-                $unconfirmedIndex = $fights->search(function ($f) {
-                    return ! $f->match?->result || ! $f->match->result->isConfirmed();
-                });
+                if ($arenaState && $arenaState->active_schedule_detail_id) {
+                    $currentFight = $fights->firstWhere('id', $arenaState->active_schedule_detail_id);
+                    if ($arenaState->isJumpOffActive()) {
+                        // In jump-off mode, the on-deck/next fight is the held paused fight
+                        $nextFight = $arenaState->paused_schedule_detail_id
+                            ? $fights->firstWhere('id', $arenaState->paused_schedule_detail_id)
+                            : null;
+                    } elseif ($currentFight) {
+                        $currentIndex = $fights->search(fn ($f) => $f->id === $currentFight->id);
+                        $nextFight = ($currentIndex !== false) ? $fights->get($currentIndex + 1) : null;
+                    }
+                }
 
-                if ($unconfirmedIndex !== false) {
-                    $currentFight = $fights->get($unconfirmedIndex);
-                    $nextFight = $fights->get($unconfirmedIndex + 1);
-                } else {
-                    $currentFight = $fights->last();
+                if (! $currentFight) {
+                    $unconfirmedIndex = $fights->search(function ($f) {
+                        return ! $f->match?->result || ! $f->match->result->isConfirmed();
+                    });
+
+                    if ($unconfirmedIndex !== false) {
+                        $currentFight = $fights->get($unconfirmedIndex);
+                        $nextFight = $fights->get($unconfirmedIndex + 1);
+                    } else {
+                        $currentFight = $fights->last();
+                    }
                 }
 
                 $fightsList = $fights->map(fn ($f) => $this->formatPublicFight($f))->values()->all();
@@ -843,6 +963,18 @@ class DerbyScoringService
                 ],
                 'current_fight' => $currentFight ? $this->formatPublicFight($currentFight) : null,
                 'next_fight' => $nextFight ? $this->formatPublicFight($nextFight) : null,
+                'arena_state' => [
+                    'operational_status' => $arenaState?->operational_status ?? 'SEQUENTIAL_ACTIVE',
+                    'is_jump_off'        => $arenaState?->isJumpOffActive() ?? false,
+                    'is_paused'          => $arenaState?->isPaused() ?? false,
+                    'is_ready_to_resume' => $arenaState?->isReadyToResume() ?? false,
+                    'pause_reason'       => $arenaState?->pause_reason,
+                    'paused_fight'       => ($arenaState?->paused_schedule_detail_id && $fights->firstWhere('id', $arenaState->paused_schedule_detail_id))
+                        ? $this->formatPublicFight($fights->firstWhere('id', $arenaState->paused_schedule_detail_id))
+                        : null,
+                    'active_jump_off_id' => $arenaState?->active_jump_off_id,
+                    'jump_off_reason'    => $arenaState?->activeJumpOff?->jump_off_reason,
+                ],
                 'fights' => $fightsList,
                 'standings' => $standings,
                 'latest_results' => $latestConfirmed->map(function ($res) {
@@ -871,6 +1003,7 @@ class DerbyScoringService
         $res = $match?->result;
 
         return [
+            'schedule_detail_id' => $fight->id,
             'fight_number' => $fight->fight_number,
             'match_number' => $match?->match_number,
             'start_time' => $fight->start_time,
@@ -1072,7 +1205,7 @@ class DerbyScoringService
                         'weight' => $right?->weight ?? '-',
                     ],
                     'winning_position' => $res?->winning_position ?? 'UNRECORDED',
-                    'winner_name' => $res?->winningEntry?->entry_name ?? ($res?->winning_position === 'DRAW' ? 'DRAW (TABLA)' : '-'),
+                    'winner_name' => $res?->winningEntry?->entry_name ?? ($res?->winning_position === 'DRAW' ? 'DRAW (TABLA)' : ($res?->winning_position === 'CARRY_OVER' ? 'CARRY OVER' : '-')),
                     'status' => $res?->status ?? 'UNRECORDED',
                     'duration' => $durationFormatted,
                     'confirmed_by' => $res?->confirmedBy?->name ?? '-',
@@ -1131,7 +1264,7 @@ class DerbyScoringService
      * Broadcast live update event via Reverb WebSockets.
      * Failsafe: logs warnings on broadcast transport issues without interrupting the DB transaction.
      */
-    protected function broadcastUpdate(int $derbyId, string $action = 'UPDATED', ?int $resultId = null): void
+    public function broadcastUpdate(int $derbyId, string $action = 'UPDATED', ?int $resultId = null): void
     {
         $this->clearDerbyScoringCache($derbyId);
 
